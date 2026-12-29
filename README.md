@@ -6,9 +6,8 @@
 
 Tune your headphones by ear from the Mac menu bar. Free and open source.
 
+[![Latest release](https://img.shields.io/github/v/release/pixelsnis/earshot?label=release&color=FF7A33)](https://github.com/pixelsnis/earshot/releases/latest)
 [![macOS 15+](https://img.shields.io/badge/macOS-15%2B-FF7A33)](#install)
-[![Apple silicon & Intel](https://img.shields.io/badge/Mac-Apple%20silicon%20%26%20Intel-FF7A33)](#install)
-[![Free · MIT licence](https://img.shields.io/badge/free-MIT%20licence-FF7A33)](LICENSE)
 
 [Install](#install) · [Using Earshot](#using-earshot) · [How it works](#how-it-works) · [Credits](#credits-and-licence)
 
