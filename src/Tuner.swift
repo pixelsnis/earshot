@@ -101,6 +101,7 @@ final class Tuner: ObservableObject {
     /// Use this profile on the current output from now on. nil = leave this output alone.
     func assign(_ id: UUID?) {
         guard let d = engine.device else { return }
+        if id != nil { paused = false }     // choosing a sound means wanting to hear it
         shelf.assigned[d.uid] = id; edits = []; original = false; renaming = false; save(); apply()
     }
     func rename(_ name: String) {
