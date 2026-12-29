@@ -59,6 +59,30 @@ extension App {
         after(0.8) { go(0) }
     }
 
+    /// Real mouse events on the menu bar icon, on synthetic audio.
+    func clicks() {
+        func press(_ right: Bool = false) {
+            guard let b = iconButton, let w = b.window else { return }
+            let at = b.convert(NSPoint(x: b.bounds.midX, y: b.bounds.midY), to: nil)
+            for type in right ? [NSEvent.EventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
+                NSApp.postEvent(NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+            }
+        }
+        var t = 0.0
+        func at(_ wait: Double, _ f: @escaping () -> Void) { t += wait; RunLoop.main.add(Timer(timeInterval: t, repeats: false) { _ in f() }, forMode: .common) }
+        func expect(_ shown: Bool, _ what: String) { at(0.9) { print(self.popover.isShown == shown ? "ok  " : "FAIL", what) } }
+        expect(true, "opens at launch, untuned")
+        at(0.1) { press() }; expect(false, "click closes, untuned"); at(0.1) { press() }; expect(true, "click opens")
+        at(0.1) { let t = self.tuner!; t.pickGap = 0; t.find(); t.query = "hd6xx"; self.key(36); t.start(); while t.screen == .pick { t.pick(0) } }
+        expect(true, "tuned")
+        at(0.1) { press() }; expect(false, "click closes, tuned"); at(0.1) { press() }; expect(true, "click opens again")
+        at(0.1) { press(true) }
+        at(0.9) { print(self.openMenu != nil && !self.popover.isShown ? "ok  " : "FAIL", "right-click swaps the dropdown for the list"); self.openMenu?.cancelTracking() }
+        at(0.5) { press() }; expect(true, "click opens after the list")
+        at(0.1) { self.tuner.paused = true; self.tuner.assign(self.tuner.profile!.id); print(self.tuner.paused ? "FAIL" : "ok  ", "choosing a sound resumes") }
+        at(0.2) { NSApp.terminate(nil) }
+    }
+
     /// Tune on one output, switch to a second one, tune there, and check the right sound follows each output.
     func e2e(_ dir: String) {
         let t = tuner!, second = value("--second"), home = value("--device")

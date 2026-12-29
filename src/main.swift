@@ -6,11 +6,12 @@ final class HostingController: NSHostingController<RootView> {}
 
 final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let args = CommandLine.arguments
-    private var demo: Bool { args.contains("--demo") || args.contains("--shots") }
+    private var demo: Bool { args.contains("--demo") || args.contains("--shots") || args.contains("--clicks") }
     var engine: AudioEngine!, tuner: Tuner!
     let popover = NSPopover(), backing = NSView()
     private(set) weak var openMenu: NSMenu?
     private var closedAt = Date.distantPast
+    var iconButton: NSStatusBarButton? { item.button }
     var iconFrame: NSRect { item.button?.window?.frame ?? .zero }
     private var item: NSStatusItem!, changes: AnyCancellable?, keys: Any?
     private var signalSources: [DispatchSourceSignal] = []
@@ -53,6 +54,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { [unowned self] _ in tuner.setOriginal(false) }  // a key-up can be lost with the focus
 
         if let dir = value("--shots") { engine.begin(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.show(); self.shots(dir) }; return }
+        if args.contains("--clicks") { engine.begin(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.show(); self.clicks() }; return }
         for s in [SIGTERM, SIGINT] { signal(s, SIG_IGN); let src = DispatchSource.makeSignalSource(signal: s, queue: .main); src.setEventHandler { NSApp.terminate(nil) }; src.resume(); signalSources.append(src) }
 
         let e = NSAppleEventManager.shared().currentAppleEvent
