@@ -2,6 +2,17 @@
 
 Release notes for Earshot. The release workflow publishes the section matching the version in the Xcode project.
 
+## 1.0.1
+
+Smoother, clearer motion throughout the app. Your saved sounds and how they play stay the same.
+
+- **Clearer picks**: the screen stays put while each pair of sounds slides out and the next slides in. The progress bar shows which part you're on.
+- **Smoother window**: it grows and shrinks in one motion instead of jumping between sizes.
+- **See what your picks changed**: after the last pick, your curve grows out of the stock one.
+- **Sliders and graph in step**: they follow your drag instantly and move together when you undo, reset, or switch sounds.
+- **More responsive controls**: buttons and menus react to the pointer, and sliders tick on a Force Touch trackpad when they reach the target.
+- **Reduce Motion**: movement becomes short fades when the setting is on.
+
 ## 1.0.0
 
 First public release of Earshot. Tune your headphones by ear from the Mac menu bar, free and open source.
