@@ -1,9 +1,36 @@
 # Earshot
 
-Finds an EQ for Sennheiser HD 6XX by ear, then keeps it on.
+A menu bar app that finds an EQ for your headphones by ear, then keeps it on. macOS 15 or later.
 
-- Drag `Earshot.app` to Applications and open it. Rebuild with `./build.sh` (`./build.sh test` also checks the sound math).
-- Keys: ← → keep a side, ↓ no difference, space switches sides, delete undoes, esc hides.
-- The tuning starts from oratory1990's HD 6XX measurement fitted to the Harman 2018 over-ear target (data via AutoEq, MIT). See `src/EQ.swift`.
-- After tuning, open it from the menu bar to edit: the graph shows you, stock and Harman; the middle of each slider is the Harman setting; delete undoes.
-- Export writes a standard parametric EQ file and an eqMac preset to `Music/Earshot`.
+Search for your headphones, play a song, and keep the side you like, up to eight times. Earshot starts from a published measurement of your headphones corrected towards a target, so every choice is already a sensible one.
+
+- **Click** the menu bar icon to tune, edit and see the graph. **Right-click** to switch sounds.
+- Each output remembers its own sound and switches by itself. Speakers are left alone.
+- Keys while picking: ← → keep a side, ↓ no difference, space switches sides, delete goes back.
+- Keys afterwards: hold space for the original, delete undoes.
+- The middle of every slider is the target. Change the target from the graph's legend.
+- Audio stays on the Mac. Earshot makes no network requests.
+
+## Build
+
+    ./build.sh          # Earshot.app, Apple silicon and Intel
+    ./build.sh test     # also runs the sound checks
+
+Then move `Earshot.app` to Applications.
+
+## How it works
+
+| File | |
+|---|---|
+| `src/AudioEngine.swift`, `src/dsp.c` | Captures system audio with a Core Audio process tap, filters it, plays it on the same output |
+| `src/fit.c` | Fits four adjustable filters and up to three fixed ones from a measurement to a target |
+| `src/EQ.swift` | A tuning, loudness matching and the eight picks |
+| `src/Library.swift`, `data/` | 4,851 headphones and the targets that suit each measuring rig |
+| `src/Profiles.swift`, `src/Tuner.swift` | Saved sounds, outputs and app state |
+| `tools/make_data.py` | Rebuilds `data/` from AutoEq |
+
+Measurements are only compared with targets made for the same kind of rig. On Brüel & Kjær 5128 measurements no official Harman target exists, so the app says "Harman style".
+
+There is no equal-loudness (Fletcher-Munson) compensation on purpose: it needs the real level at your ears, and macOS cannot see an amplifier's volume knob.
+
+See [CREDITS.md](CREDITS.md) for where the data comes from.
