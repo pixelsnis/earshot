@@ -1,16 +1,16 @@
 # Changelog
 
-What changed in each version of Earshot. The release workflow publishes the section that matches the version in the Xcode project, so write it for the people who use the app.
+Release notes for Earshot. The release workflow publishes the section matching the version in the Xcode project.
 
 ## 1.0.0
 
-The first public release of Earshot, a menu bar app that helps you find your headphones' EQ by ear.
+First public release of Earshot. Tune your headphones by ear from the Mac menu bar, free and open source.
 
-- **Tune by listening.** Play a song you know well and keep the side you like, up to eight times. The two sides are matched in loudness.
-- **4,851 headphones and earphones built in.** If yours isn't listed, you can tune it from flat.
-- **A sound for every output.** Earshot switches to the right sound by itself when you change outputs.
-- **Adjust it afterwards.** Move four sliders, compare your sound with targets such as Harman, or hold a button to hear the original.
-- **Export your sound** as a parametric EQ text file or an eqMac preset.
-- **Private.** Audio stays on your Mac and is never recorded.
+- **Tune by ear**: up to 8 loudness-matched A/B picks across bass, warmth, vocals, and treble.
+- **4,851 headphones built in**: starts from a measurement of your headphones, or from scratch if yours isn't listed.
+- **Per-output profiles**: switches automatically when you change outputs and leaves Mac speakers alone.
+- **Editable afterwards**: tweak 4 sliders, hold to hear the original, or compare against targets like Harman and Diffuse field.
+- **Exportable**: save as a parametric EQ text file or an eqMac preset.
+- **Offline**: no audio recording and no network requests.
 
-You need macOS 15 or later, on an Apple silicon or Intel Mac. macOS asks for permission to capture audio the first time you tune. If you use eqMac, quit it first, because both would change your sound.
+Requires macOS 15+ (Apple silicon or Intel). macOS asks for audio capture permission on first tune. Quit eqMac if you use it so two EQs don't stack.
