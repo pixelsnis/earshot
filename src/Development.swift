@@ -32,6 +32,15 @@ extension App {
             ("target", { t.use(t.profile!.tuning.centers) }), ("retarget", { t.retarget("Diffuse field") }), ("retarget-undone", { self.key(51) }), ("original", { self.key(49) }), ("released", { self.key(49, .keyUp) }),
             ("rename", { t.renaming = true }), ("renamed", { t.rename("Late night") }), ("second", { t.find(); t.query = "airpods max"; self.key(36); t.start(); finish(0) }),
             ("unlisted", { t.find(); t.query = "Zed One"; t.chooseUnlisted() }), ("unlisted-done", { t.start(); finish(1) }),
+            ("menu-second", { let m = self.sounds(); print(m.items.map { ($0.state == .on ? "*" : "") + $0.title }); m.performActionForItem(at: 2) }),
+            ("menu-off", { let m = self.sounds(); m.performActionForItem(at: 4) }),
+            ("menu-open", {
+                func timer(_ s: Double, _ f: @escaping () -> Void) { RunLoop.main.add(Timer(timeInterval: s, repeats: false) { _ in f() }, forMode: .common) }   // the main queue waits while a menu is open
+                timer(0.6) { let p = Process(), b = self.iconFrame, top = NSScreen.screens[0].frame.maxY; p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                    p.arguments = ["-x", "-R\(Int(b.minX - 20)),\(Int(top - b.maxY)),300,280", "\(dir)/menu.png"]; if self.args.contains("--screen") { try? p.run() } }
+                timer(1.6) { self.openMenu?.cancelTracking() }
+                self.showSounds() }),
+            ("reopened", { self.show() }),
             ("switch-back", { t.assign(t.shelf.profiles[0].id) }), ("none", { t.assign(nil) }), ("escape", { t.assign(t.shelf.profiles[1].id); self.key(53) })]
         func go(_ i: Int) {
             guard i < steps.count else { NSApp.terminate(nil); return }

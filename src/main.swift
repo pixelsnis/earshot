@@ -9,6 +9,8 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var demo: Bool { args.contains("--demo") || args.contains("--shots") }
     var engine: AudioEngine!, tuner: Tuner!
     let popover = NSPopover(), backing = NSView()
+    private(set) weak var openMenu: NSMenu?
+    var iconFrame: NSRect { item.button?.window?.frame ?? .zero }
     private var item: NSStatusItem!, changes: AnyCancellable?, keys: Any?
     private var signalSources: [DispatchSourceSignal] = []
 
@@ -36,7 +38,8 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "slider.vertical.3", accessibilityDescription: "Earshot")
-        item.button?.target = self; item.button?.action = #selector(toggle)
+        item.button?.target = self; item.button?.action = #selector(clicked)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp]); item.button?.toolTip = "Click to open Earshot. Right-click to switch sounds."
 
         popover.contentViewController = HostingController(rootView: RootView(tuner: tuner, engine: engine))
         popover.appearance = NSAppearance(named: .darkAqua); popover.hasFullSizeContent = true; popover.delegate = self
@@ -60,7 +63,39 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { show(); return false }
     func applicationWillTerminate(_ n: Notification) { engine?.shutdown() }
 
-    @objc private func toggle() { popover.isShown ? popover.performClose(nil) : show() }
+    @objc private func clicked() {
+        let e = NSApp.currentEvent
+        if e?.type == .rightMouseUp || e?.modifierFlags.contains(.control) == true { showSounds() } else { popover.isShown ? popover.performClose(nil) : show() }
+    }
+
+    // MARK: Quick switch
+    func showSounds() {
+        popover.performClose(nil)
+        guard let b = item.button else { return }
+        let m = sounds(); openMenu = m
+        b.highlight(true); m.popUp(positioning: nil, at: NSPoint(x: 0, y: b.isFlipped ? b.bounds.height + 5 : -5), in: b); b.highlight(false)
+    }
+    /// Every saved sound, with the one on this output ticked.
+    func sounds() -> NSMenu {
+        let m = NSMenu(), current = tuner.profile?.id, speaker = engine.device?.isSpeaker ?? true
+        m.autoenablesItems = false
+        func add(_ title: String, _ action: Selector, on: Bool = false, _ value: Any? = nil, enabled: Bool = true) {
+            let i = m.addItem(withTitle: title, action: action, keyEquivalent: ""); i.target = self; i.state = on ? .on : .off; i.representedObject = value; i.isEnabled = enabled
+        }
+        m.addItem(.sectionHeader(title: speaker ? "Speakers are left alone" : engine.device!.name))
+        for p in tuner.shelf.profiles { add(p.name, #selector(useSound), on: p.id == current, p.id, enabled: !speaker) }
+        if !tuner.shelf.profiles.isEmpty { add("No EQ", #selector(useSound), on: current == nil, enabled: !speaker) }
+        add("New headphones…", #selector(newSound), enabled: !speaker)
+        m.addItem(.separator())
+        if current != nil { add("Pause EQ", #selector(pause), on: tuner.paused) }
+        add("Open Earshot", #selector(open)); add("Quit Earshot", #selector(quit))
+        return m
+    }
+    @objc private func useSound(_ i: NSMenuItem) { if tuner.screen != .home { tuner.cancel() }; tuner.assign(i.representedObject as? UUID) }
+    @objc private func newSound() { tuner.find(); show() }
+    @objc private func pause() { tuner.paused.toggle() }
+    @objc private func open() { show() }
+    @objc private func quit() { NSApp.terminate(nil) }
     func show() {
         guard !popover.isShown, let b = item.button else { return }
         fit(); tuner.visible = true
