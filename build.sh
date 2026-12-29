@@ -10,7 +10,7 @@ compile() { # architecture, output, Swift files...
   for c in dsp fit; do clang -O2 -Wall -Wno-nullability-completeness -target $arch-apple-macos15.0 -c src/$c.c -o build/$c-$arch.o; done
   swiftc -Onone -swift-version 5 -target $arch-apple-macos15.0 -import-objc-header src/dsp.h $@ build/{dsp,fit}-$arch.o -o $out
 }
-if [[ $1 == test ]]; then compile $(uname -m) build/test src/EQ.swift test/main.swift && build/test; fi
+if [[ $1 == test ]]; then compile $(uname -m) build/test src/EQ.swift src/Library.swift src/Profiles.swift test/main.swift && build/test; fi
 rm -rf $APP && mkdir -p $APP/Contents/MacOS $APP/Contents/Resources
 for arch in arm64 x86_64; do compile $arch build/Earshot-$arch src/*.swift; done
 lipo -create build/Earshot-arm64 build/Earshot-x86_64 -output $APP/Contents/MacOS/Earshot

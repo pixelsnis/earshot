@@ -2,73 +2,117 @@ import AppKit
 import Accelerate
 import SwiftUI
 
-struct Profile: Codable {
-    var gains: [Double]; var deviceUID: String; var deviceName: String
-    var picks: [Double]?     // what the listening test found, untouched by later edits
-}
-
 /// App state: which screen is showing, which sound is playing, and what is saved.
 final class Tuner: ObservableObject {
-    enum Screen { case start, pick, done }
-    @Published private(set) var screen = Screen.start
-    @Published private(set) var session = Session()
+    enum Screen { case home, search, ready, pick }
+    @Published private(set) var screen = Screen.home
+    @Published private(set) var shelf = Shelf()
+    @Published private(set) var draft: Tuning?      // the headphone being set up
+    @Published private(set) var session: Session?
     @Published private(set) var side = 0            // which option is playing
     @Published private(set) var hovering: Int?
-    @Published private(set) var profile: Profile?
     @Published private(set) var original = false    // comparing against the untouched headphones
+    @Published private(set) var edits: [Profile] = []   // earlier settings, for undo
+    @Published var renaming = false
+    @Published var query = "" { didSet { if query != oldValue { results = query.isEmpty ? guesses : library.search(query); choice = 0 } } }
+    @Published private(set) var results: [Headphone] = []
+    @Published var choice = 0
     @Published var paused = false { didSet { apply() } }
-    @Published var visible = true { didSet { if !visible { original = false }; visible ? scheduleFlip() : flip?.invalidate(); meter.run(visible); apply() } }
+    @Published var visible = false { didSet { if !visible { original = false; renaming = false }; visible ? scheduleFlip() : flip?.invalidate(); meter.run(visible); apply() } }
 
-    let engine: AudioEngine, meter: Meter
-    private var flip: Timer?
-    private var target: OutputDevice?, lastPick = Date.distantPast
+    let engine: AudioEngine, library: Library, meter: Meter
+    var close: () -> Void = {}
+    private var retuning: UUID?                     // set while tuning an existing profile again
+    private var output: OutputDevice?, draftLevel = 0.0
+    private var flip: Timer?, lastPick = Date.distantPast
     private let store: UserDefaults?
     static let listen: TimeInterval = 3
     var pickGap: TimeInterval = 0.35
 
-    init(engine: AudioEngine, store: UserDefaults?) {
-        self.engine = engine; self.store = store; meter = Meter(engine)
-        if let d = store?.data(forKey: "profile"), let p = try? JSONDecoder().decode(Profile.self, from: d), p.gains.count == HD6XX.axes.count {
-            profile = p; screen = .done
-            if p.picks?.count != p.gains.count { profile!.picks = p.gains; save() }
-        }
+    init(engine: AudioEngine, library: Library, store: UserDefaults?) {
+        self.engine = engine; self.library = library; self.store = store; meter = Meter(engine)
+        if let d = store?.data(forKey: "shelf"), let s = try? JSONDecoder().decode(Shelf.self, from: d) { shelf = s }
+        else if let d = store?.data(forKey: "profile"), let s = Shelf.migrate(d, library) { shelf = s; save() }
         engine.wanted = { [weak self] in self?.wants($0) ?? false }
         engine.onSampleRate = { [weak self] in self?.apply() }
+        engine.onDevice = { [weak self] in self?.edits = []; self?.original = false; self?.renaming = false; self?.apply() }
         apply()
     }
 
+    /// The profile for the output in use.
+    var profile: Profile? { shelf.profile(on: engine.device?.uid) }
+    private var listening: Bool { visible && (screen == .ready || screen == .pick) }
     private func wants(_ d: OutputDevice) -> Bool {
-        if screen != .done && visible { return !d.isSpeaker }
-        return !paused && d.uid == profile?.deviceUID
+        if listening { return !d.isSpeaker }
+        return !paused && shelf.profile(on: d.uid) != nil
     }
-    var axis: Axis { HD6XX.axes[session.round.axis] }
+    var axis: Axis { Axis.all[session?.round.axis ?? 0] }
+    private var guesses: [Headphone] { engine.device.map { library.guess(device: $0.name) } ?? [] }
 
-    // MARK: Flow
+    // MARK: Setup
+    func find() { retuning = nil; draft = nil; query = ""; results = guesses; choice = 0; original = false; screen = .search; apply() }
+    func choose(_ h: Headphone) { prepare(library.tuning(h)) }
+    func chooseUnlisted() { prepare(Tuning(headphone: query.trimmingCharacters(in: .whitespaces).isEmpty ? "My headphones" : query.trimmingCharacters(in: .whitespaces))) }
+    func tuneAgain() { if let p = profile { original = false; prepare(p.tuning); retuning = p.id } }
+    private func prepare(_ t: Tuning) { draft = t; draftLevel = t.sessionLevel(); screen = .ready; apply() }
+    func aim(_ target: String) { if let t = draft.flatMap({ library.retarget($0, to: target) }) { draft = t; draftLevel = t.sessionLevel(); apply() } }
     func start() {
-        guard screen == .start, engine.phase == .live else { return }
-        target = engine.device; lastPick = Date()
-        session = Session(); side = 0; hovering = nil; screen = .pick
+        guard screen == .ready, engine.phase == .live, let t = draft else { return }
+        output = engine.device; lastPick = Date()
+        session = Session(t); side = 0; hovering = nil; screen = .pick
         scheduleFlip(); apply()
     }
+    func cancel() { flip?.invalidate(); draft = nil; session = nil; retuning = nil; screen = .home; apply() }
+    func back() {
+        switch screen {
+        case .pick: if session?.canUndo == true { undo() } else { flip?.invalidate(); session = nil; screen = .ready; apply() }
+        case .ready: if retuning != nil { cancel() } else { screen = .search; apply() }
+        case .search: cancel()
+        case .home: break
+        }
+    }
+
+    // MARK: Picks
     func pick(_ s: Int?) {
         guard screen == .pick, engine.phase == .live, Date().timeIntervalSince(lastPick) > pickGap else { return }  // ignore double clicks
         lastPick = Date()
-        session.pick(s); side = 0; hovering = nil
-        if session.finished { finish() } else { scheduleFlip(); apply() }
+        session!.pick(s); side = 0; hovering = nil
+        if session!.finished { finish() } else { scheduleFlip(); apply() }
     }
-    func undo() {
-        guard screen == .pick else { return }
-        if session.canUndo { session.undo(); side = 0; scheduleFlip(); apply() } else { flip?.invalidate(); screen = .start; apply() }
-    }
+    func undo() { if screen == .pick, session?.canUndo == true { session!.undo(); side = 0; scheduleFlip(); apply() } }
     private func finish() {
         flip?.invalidate()
-        guard let d = target else { return }
-        profile = Profile(gains: session.values, deviceUID: d.uid, deviceName: d.name, picks: session.values)
-        edits = []
-        paused = false; screen = .done; save(); apply()
+        guard let s = session, let d = output else { return }
+        if let i = shelf.profiles.firstIndex(where: { $0.id == retuning }) {
+            shelf.profiles[i].tuning = s.tuning; shelf.profiles[i].gains = s.values; shelf.profiles[i].picks = s.values
+            shelf.assigned[d.uid] = shelf.profiles[i].id
+        } else {
+            let p = Profile(name: unused(s.tuning.headphone), tuning: s.tuning, gains: s.values, picks: s.values)
+            shelf.profiles.append(p); shelf.assigned[d.uid] = p.id
+        }
+        edits = []; paused = false; save(); cancel()
     }
-    func redo() { original = false; screen = .start; apply() }
-    func cancelRedo() { if profile != nil { flip?.invalidate(); screen = .done; apply() } }
+    private func unused(_ name: String) -> String {
+        let taken = Set(shelf.profiles.map(\.name))
+        return taken.contains(name) ? (2...).lazy.map { "\(name) \($0)" }.first { !taken.contains($0) }! : name
+    }
+
+    // MARK: Profiles
+    /// Use this profile on the current output from now on. nil = leave this output alone.
+    func assign(_ id: UUID?) {
+        guard let d = engine.device else { return }
+        shelf.assigned[d.uid] = id; edits = []; original = false; renaming = false; save(); apply()
+    }
+    func rename(_ name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !n.isEmpty { change { $0.name = n }; save() }
+        renaming = false
+    }
+    func remove() {
+        guard let id = profile?.id else { return }
+        shelf.profiles.removeAll { $0.id == id }; shelf.assigned = shelf.assigned.filter { $0.value != id }
+        edits = []; original = false; save(); apply()
+    }
 
     // MARK: Listening
     private func scheduleFlip() {
@@ -84,62 +128,91 @@ final class Tuner: ObservableObject {
     }
     private func play(_ s: Int) { if side != s { side = s; apply() } }
 
-    func setOriginal(_ on: Bool) { if original != on, screen == .done { original = on; apply() } }
-    @Published private(set) var edits: [[Double]] = []   // earlier settings, for undo
+    // MARK: Editing
+    private func change(_ f: (inout Profile) -> Void) {
+        guard let id = profile?.id, let i = shelf.profiles.firstIndex(where: { $0.id == id }) else { return }
+        f(&shelf.profiles[i])
+    }
+    func setOriginal(_ on: Bool) { if original != on, !on || (screen == .home && profile != nil) { original = on; apply() } }
     /// Call before a change so it can be undone.
-    func beginEdit() { if let g = profile?.gains, edits.last != g { edits.append(g) } }
-    func undoEdit() { if let g = edits.popLast() { profile?.gains = g; save(); apply() } }
+    func beginEdit() { if let p = profile, edits.last != p { edits.append(p) } }
+    func undoEdit() {
+        guard let old = edits.popLast() else { return }
+        change { let name = $0.name; $0 = old; $0.name = name }; save(); apply()
+    }
     func use(_ gains: [Double]) {
         guard profile != nil, !isUsing(gains) else { return }
-        beginEdit(); profile!.gains = gains; save(); apply()
+        beginEdit(); change { $0.gains = gains }; save(); apply()
     }
     func isUsing(_ gains: [Double]) -> Bool { zip(profile?.gains ?? [], gains).allSatisfy { abs($0 - $1) < 0.01 } }
     func adjust(_ i: Int, to v: Double) {
-        guard var p = profile else { return }
-        let r = HD6XX.axes[i].range; p.gains[i] = min(max(v, r.lowerBound), r.upperBound); profile = p; apply()
+        guard let r = profile?.tuning.range(i) else { return }
+        change { $0.gains[i] = min(max(v, r.lowerBound), r.upperBound) }; apply()
     }
-    func save() { if let p = profile, let d = try? JSONEncoder().encode(p) { store?.set(d, forKey: "profile") } }
+    /// Aim the profile at another target, keeping how far the listener moved away from the old one.
+    func retarget(_ name: String) {
+        guard let p = profile, p.tuning.target != name, let t = library.retarget(p.tuning, to: name) else { return }
+        func moved(_ g: [Double]) -> [Double] { (0..<4).map { t.centers[$0] + g[$0] - p.tuning.centers[$0] } }
+        beginEdit(); change { $0.tuning = t; $0.gains = moved(p.gains); $0.picks = moved(p.picks) }; save(); apply()
+    }
+    func save() { if let d = try? JSONEncoder().encode(shelf) { store?.set(d, forKey: "shelf") } }
 
     private func apply() {
-        var filters: [Filter] = [], trim = HD6XX.sessionLevel
-        if screen == .pick && visible {
-            let g = session.option(side); filters = HD6XX.filters(g); trim = HD6XX.matchedTrim(g)
-        } else if (screen == .done || !visible), let g = profile?.gains {
-            // Only as much level as this profile needs. "Original" plays equally loud.
-            let level = HD6XX.loudness(g) - HD6XX.peak(g)
-            trim = original ? level : -HD6XX.peak(g)
-            if !original { filters = HD6XX.filters(g) }
+        var filters: [Filter] = [], trim = 0.0
+        if listening, screen == .pick, let s = session {
+            let g = s.option(side); filters = s.tuning.filters(g); trim = s.trim(g)
+        } else if listening {
+            trim = draftLevel
+        } else if let p = profile {
+            // Only as much headroom as this profile needs. "Original" plays equally loud.
+            let peak = p.tuning.peak(p.gains)
+            trim = original ? p.tuning.loudness(p.gains) - peak : -peak
+            if !original { filters = p.tuning.filters(p.gains) }
         }
-        var p = HD6XX.params(filters, trim: trim, fs: engine.sampleRate)
-        eng_set(engine.dsp, &p)
+        var e = Tuning.params(filters, trim: trim, fs: engine.sampleRate)
+        eng_set(engine.dsp, &e)
     }
 
     // MARK: Export
     func export(to folder: URL? = nil) {
-        guard let g = profile?.gains else { return }
+        guard let p = profile else { return }
         let dir = folder ?? FileManager.default.urls(for: .musicDirectory, in: .userDomainMask)[0].appendingPathComponent("Earshot")
-        let txt = dir.appendingPathComponent("HD 6XX parametric EQ.txt"), json = dir.appendingPathComponent("HD 6XX for eqMac.json")
+        let name = String(p.name.map { "/:".contains($0) ? "-" : $0 })
+        let txt = dir.appendingPathComponent("\(name) parametric EQ.txt"), json = dir.appendingPathComponent("\(name) for eqMac.json")
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try HD6XX.parametricText(g).write(to: txt, atomically: true, encoding: .utf8)
-            try HD6XX.eqMacPreset(g).write(to: json)
+            try p.tuning.parametricText(p.gains).write(to: txt, atomically: true, encoding: .utf8)
+            try p.tuning.eqMacPreset(p.gains, name: p.name).write(to: json)
             if folder == nil { NSWorkspace.shared.activateFileViewerSelecting([txt, json]) }
         } catch { NSAlert(error: error).runModal() }
     }
 
     // MARK: Keys
-    func key(_ e: NSEvent) -> Bool {
+    /// typing: a text field has the keyboard, so letters, space and delete belong to it.
+    func key(_ e: NSEvent, typing: Bool) -> Bool {
         let down = e.type == .keyDown
+        if screen == .search {
+            switch e.keyCode {
+            case 125: if down { choice = min(choice + 1, max(0, results.count - 1)) }
+            case 126: if down { choice = max(choice - 1, 0) }
+            case 36, 76: if down, results.indices.contains(choice) { choose(results[choice]) }
+            case 53: if down { back() }
+            default: return false
+            }
+            return true
+        }
+        if typing { return false }
         switch (screen, e.keyCode) {
-        case (.done, 49): if !e.isARepeat { setOriginal(down) }
-        case (.done, 51): if down { undoEdit() }
-        case (_, 53): if down { NSApp.keyWindow?.orderOut(nil); visible = false }
-        case (.start, 36), (.start, 49), (.start, 76): if down { start() }
+        case (.home, 49) where profile != nil: if !e.isARepeat { setOriginal(down) }
+        case (.home, 51) where profile != nil: if down { undoEdit() }
+        case (_, 53): if down { close() }
+        case (.ready, 36), (.ready, 49), (.ready, 76): if down { start() }
+        case (.ready, 51): if down { back() }
         case (.pick, 123): if down, !e.isARepeat { pick(0) }
         case (.pick, 124): if down, !e.isARepeat { pick(1) }
         case (.pick, 125): if down, !e.isARepeat { pick(nil) }
         case (.pick, 49): if down, !e.isARepeat { flipNow() }
-        case (.pick, 51): if down, !e.isARepeat { undo() }
+        case (.pick, 51): if down, !e.isARepeat { back() }
         default: return false
         }
         return true

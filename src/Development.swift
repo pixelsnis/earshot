@@ -1,0 +1,72 @@
+import AppKit
+
+/// Scripted runs used while building: "--shots DIR [--events]" on synthetic audio, "--e2e DIR" on real audio with throwaway settings.
+extension App {
+    private var view: NSView { popover.contentViewController!.view }
+    private func snap(_ path: String) {
+        let v = view, r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
+        v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+    private func key(_ code: UInt16, _ type: NSEvent.EventType = .keyDown, _ text: String = " ") {
+        guard let w = view.window else { return }
+        NSApp.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
+    }
+    private func after(_ s: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f) }
+    private func rounded(_ g: [Double]?) -> [Double] { g?.map { ($0 * 100).rounded() / 100 } ?? [] }
+
+    func shots(_ dir: String) {
+        tuner.pickGap = 0
+        let t = tuner!
+        func type(_ s: String) { for c in s { key(0, .keyDown, String(c)) } }
+        func finish(_ s: Int) { while t.screen == .pick { t.pick(s) } }
+        let steps: [(String, () -> Void)] = [
+            ("first", {}), ("search", { t.find() }), ("typed", { type("hd 6xx") }), ("arrow", { t.query = "airpods"; self.key(125) }), ("nothing", { t.query = "zzzz" }),
+            ("ready", { t.query = "hd6xx"; self.key(36) }), ("bass", { self.key(36) }), ("bass-right", { self.key(49) }), ("warmth", { self.key(124) }), ("vocals", { self.key(123) }),
+            ("treble", { self.key(125) }), ("undo", { self.key(51) }), ("done", { finish(1) }), ("adjusted", { t.beginEdit(); t.adjust(0, to: 3) }), ("undone", { self.key(51) }),
+            ("target", { t.use(t.profile!.tuning.centers) }), ("retarget", { t.retarget("Diffuse field") }), ("retarget-undone", { self.key(51) }), ("original", { self.key(49) }), ("released", { self.key(49, .keyUp) }),
+            ("rename", { t.renaming = true }), ("renamed", { t.rename("Late night") }), ("second", { t.find(); t.query = "airpods max"; self.key(36); t.start(); finish(0) }),
+            ("unlisted", { t.find(); t.query = "Zed One"; t.chooseUnlisted() }), ("unlisted-done", { t.start(); finish(1) }),
+            ("switch-back", { t.assign(t.shelf.profiles[0].id) }), ("none", { t.assign(nil) }), ("escape", { t.assign(t.shelf.profiles[1].id); self.key(53) })]
+        func go(_ i: Int) {
+            guard i < steps.count else { NSApp.terminate(nil); return }
+            steps[i].1()
+            after(0.9) { [self] in
+                print(steps[i].0, t.screen, "round", t.session?.index ?? -1, "side", t.side, "query", t.query, "hits", t.results.count, "profile", t.profile?.name ?? "-", t.profile?.tuning.target ?? "-", rounded(t.profile?.gains), "original", t.original, "edits", t.edits.count, "shown", popover.isShown, popover.contentSize)
+                if popover.isShown { snap("\(dir)/\(String(format: "%02d", i))-\(steps[i].0).png") }
+                go(i + 1)
+            }
+        }
+        after(0.8) { go(0) }
+    }
+
+    /// Tune on one output, switch to a second one, tune there, and check the right sound follows each output.
+    func e2e(_ dir: String) {
+        let t = tuner!, second = value("--second"), home = value("--device")
+        func say(_ s: String) { engine.log("E2E \(s): screen=\(t.screen) phase=\(engine.phase) device=\(engine.device?.name ?? "-") profile=\(t.profile?.name ?? "-") gains=\(rounded(t.profile?.gains))") }
+        func live(_ tries: Int = 40, _ f: @escaping () -> Void) { engine.phase == .live || tries == 0 ? f() : after(0.25) { live(tries - 1, f) } }
+        func tune(_ q: String, _ keys: [UInt16], _ f: @escaping () -> Void) {
+            t.find(); t.query = q; key(36)
+            live { say("ready"); self.key(36)
+                func next(_ n: Int) { if t.screen == .pick, n < 20 { self.key(keys[n % keys.count]); self.after(0.5) { next(n + 1) } } else { say("tuned \(q)"); f() } }
+                self.after(0.5) { next(0) } }
+        }
+        func move(_ name: String?, _ f: @escaping () -> Void) {
+            if let d = engine.devices.first(where: { $0.name == name }) { engine.select(d) }
+            after(0.5) { live { say("moved"); f() } }
+        }
+        after(2) { [self] in
+            say("launched")
+            if !t.shelf.profiles.isEmpty { live { say("restored"); self.after(2) { NSApp.terminate(nil) } }; return }
+            tune("hd6xx", [123, 124, 124]) { [self] in
+                let start = Date(); t.beginEdit()
+                for k in 0..<200 { t.adjust(k % 4, to: t.profile!.tuning.centers[k % 4] + sin(Double(k))) }
+                t.save(); say("200 changes in \(Date().timeIntervalSince(start)) s"); snap("\(dir)/e2e-final.png"); t.export(to: URL(fileURLWithPath: dir))
+                key(49); say("original=\(t.original)"); key(53)
+                after(1) { say("closed, original=\(t.original)")
+                    guard second != nil else { NSApp.terminate(nil); return }
+                    move(second) { self.show(); tune("wh-1000xm5", [124]) { self.key(53)
+                        move(home) { move(second) { move(home) { NSApp.terminate(nil) } } } } } }
+            }
+        }
+    }
+}

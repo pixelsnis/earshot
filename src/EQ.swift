@@ -3,12 +3,19 @@ import Foundation
 /// One adjustable part of the sound. Everything the listener can influence is one of these four.
 struct Axis {
     let name: String, kind: Filter.Kind, freq: Double, q: Double
-    let center: Double, coarse: Double, fine: Double
-    var range: ClosedRange<Double> { (center - coarse - fine)...(center + coarse + fine) }
+    let coarse: Double, fine: Double            // steps either side in the two rounds of picks
+    let lowest: Double, highest: Double         // how far the automatic correction may go
+
+    static let all = [
+        Axis(name: "Bass",   kind: .lowShelf, freq: 95,   q: 0.7, coarse: 2.5,  fine: 1.0,  lowest: -8, highest: 8),
+        Axis(name: "Warmth", kind: .peak,     freq: 200,  q: 0.7, coarse: 1.75, fine: 0.75, lowest: -8, highest: 6),
+        Axis(name: "Vocals", kind: .peak,     freq: 3000, q: 1.2, coarse: 1.75, fine: 0.75, lowest: -8, highest: 6),
+        Axis(name: "Treble", kind: .peak,     freq: 8500, q: 1.1, coarse: 2.25, fine: 1.0,  lowest: -8, highest: 5),
+    ]
 }
 
-struct Filter {
-    enum Kind { case lowShelf, peak }
+struct Filter: Codable, Equatable {
+    enum Kind: String, Codable { case lowShelf, peak }
     let kind: Kind, freq: Double, gain: Double, q: Double
 
     /// RBJ cookbook biquad: b0 b1 b2 a1 a2, normalised.
@@ -26,32 +33,49 @@ struct Filter {
         return [b[0] / a[0], b[1] / a[0], b[2] / a[0], a[1] / a[0], a[2] / a[0]]
     }
 
-    func decibels(at f: Double, _ fs: Double = 48000) -> Double {
-        let k = coefficients(fs), w = 2 * Double.pi * f / fs
-        func power(_ x: Double, _ y: Double, _ z: Double) -> Double {
-            let re = x + y * cos(w) + z * cos(2 * w), im = y * sin(w) + z * sin(2 * w); return re * re + im * im
-        }
-        return 10 * log10(power(k[0], k[1], k[2]) / power(1, k[3], k[4]))
+    static func response(_ filters: [Filter], at freqs: [Double], fs: Double = 48000) -> [Double] {
+        let f = filters.map { FitFilter(kind: $0.kind == .peak ? 0 : 1, freq: $0.freq, gain: $0.gain, q: $0.q) }
+        var out = [Double](repeating: 0, count: freqs.count)
+        fit_response(f, Int32(f.count), freqs, Int32(freqs.count), fs, &out)
+        return out
     }
 }
 
-/// HD 6XX tuning. The centres and fixed filters are a least-squares fit of oratory1990's HD 6XX
-/// measurement to the Harman 2018 over-ear target (0.7 dB weighted RMS error).
-enum HD6XX {
-    static let axes = [
-        Axis(name: "Bass",   kind: .lowShelf, freq: 95,   q: 0.7, center: 5.5,  coarse: 2.5,  fine: 1.0),
-        Axis(name: "Warmth", kind: .peak,     freq: 200,  q: 0.7, center: -2.5, coarse: 1.75, fine: 0.75),
-        Axis(name: "Vocals", kind: .peak,     freq: 3000, q: 1.2, center: -1.5, coarse: 1.75, fine: 0.75),
-        Axis(name: "Treble", kind: .peak,     freq: 8500, q: 1.1, center: 3.0,  coarse: 2.25, fine: 1.0),
-    ]
-    static let fixed = [Filter(kind: .peak, freq: 1216, gain: -1.5, q: 2.1),
-                        Filter(kind: .peak, freq: 2160, gain: 1.6, q: 2.5)]
-    static let centers = axes.map(\.center)
+/// Everything needed to correct one headphone towards one target. Saved whole inside each profile,
+/// so a later update to the data or the fitting never changes a sound somebody already likes.
+struct Tuning: Codable, Equatable {
+    var headphone: String, source: String?, rig: String?
+    var target: String?                         // nil: no measurement, so there is nothing to correct towards
+    var centers: [Double], fixed: [Filter]      // the four adjustable gains that hit the target, plus extra corrections
+    var stock: [Double]?, reference: [Double]?  // dB on Tuning.freqs, levelled to 0 between 300 Hz and 1 kHz
 
-    static func filters(_ g: [Double]) -> [Filter] {
-        zip(axes, g).map { Filter(kind: $0.kind, freq: $0.freq, gain: $1, q: $0.q) } + fixed
+    static let freqs: [Double] = (0...120).map { 20 * pow(1000, Double($0) / 120) }
+
+    init(headphone: String, source: String? = nil, rig: String? = nil, target: String? = nil, centers: [Double] = [0, 0, 0, 0], fixed: [Filter] = [], stock: [Double]? = nil, reference: [Double]? = nil) {
+        self.headphone = headphone; self.source = source; self.rig = rig; self.target = target
+        self.centers = centers; self.fixed = fixed; self.stock = stock; self.reference = reference
+    }
+    /// Fits the correction from a measurement to a target.
+    init(headphone: String, source: String?, rig: String, stock: [Double], target: Target) {
+        self.init(headphone: headphone, source: source, rig: rig, target: target.name, stock: stock, reference: target.curve)
+        var f = Axis.all.map { FitFilter(kind: $0.kind == .peak ? 0 : 1, freq: $0.freq, gain: 0, q: $0.q) } + [FitFilter](repeating: FitFilter(), count: 3)
+        let n = fit_tuning(Self.freqs, zip(target.curve, stock).map(-), Int32(Self.freqs.count), &f, Axis.all.map(\.lowest), Axis.all.map(\.highest), 3, nil)
+        centers = f[..<4].map { ($0.gain * 10).rounded() / 10 }
+        fixed = f[4..<Int(n)].map { Filter(kind: .peak, freq: $0.freq.rounded(), gain: ($0.gain * 10).rounded() / 10, q: ($0.q * 100).rounded() / 100) }
     }
 
+    func range(_ i: Int) -> ClosedRange<Double> { let a = Axis.all[i]; return (centers[i] - a.coarse - a.fine)...(centers[i] + a.coarse + a.fine) }
+    func filters(_ g: [Double]) -> [Filter] { zip(Axis.all, g).map { Filter(kind: $0.kind, freq: $0.freq, gain: $1, q: $0.q) } + fixed }
+
+    /// The headphone plus these filters, levelled like the other curves so the shapes compare fairly.
+    func heard(_ filters: [Filter]) -> [Double] {
+        let eq = Filter.response(filters, at: Self.freqs)
+        let mids = zip(Self.freqs, eq).filter { (300...1000).contains($0.0) }.map(\.1)
+        let level = mids.reduce(0, +) / Double(mids.count)
+        return zip(stock ?? [Double](repeating: 0, count: eq.count), eq).map { $0 + $1 - level }
+    }
+
+    // MARK: Loudness
     private static let grid = (0..<240).map { 20 * pow(2, Double($0) / 24) }.filter { $0 < 20000 }
     /// K-weighting over the average spectrum of modern music: how much each band contributes to perceived loudness.
     private static let weight: [Double] = grid.map { f in
@@ -59,26 +83,20 @@ enum HD6XX {
         let highPass = 20 * log10(f * f / (f * f + 38 * 38)), shelf = 4 / (1 + pow(1500 / f, 4))
         return pow(10, (music + highPass + shelf) / 10)
     }
-    private static func response(_ g: [Double]) -> [Double] {
-        let fs = filters(g); return grid.map { f in fs.reduce(0) { $0 + $1.decibels(at: f) } }
-    }
     /// Loudness change this tuning causes, in dB.
-    static func loudness(_ g: [Double]) -> Double {
-        let r = response(g)
-        return 10 * log10(zip(weight, r).reduce(0) { $0 + $1.0 * pow(10, $1.1 / 10) } / weight.reduce(0, +))
+    func loudness(_ g: [Double]) -> Double {
+        let r = Filter.response(filters(g), at: Self.grid)
+        return 10 * log10(zip(Self.weight, r).reduce(0) { $0 + $1.0 * pow(10, $1.1 / 10) } / Self.weight.reduce(0, +))
     }
-    static func peak(_ g: [Double]) -> Double { max(0, response(g).max()!) }
+    func peak(_ g: [Double]) -> Double { max(0, Filter.response(filters(g), at: Self.grid).max()!) }
 
-    /// Constant loudness target that lets every tuning reachable in the picks play without clipping.
-    static let sessionLevel: Double = {
-        var worst = 0.0
-        for m in 0..<16 {
-            let g = axes.enumerated().map { (m >> $0) & 1 == 1 ? $1.range.upperBound : $1.range.lowerBound }
-            worst = max(worst, peak(g) - loudness(g))
+    /// Constant loudness that lets every sound reachable in the picks play without clipping.
+    func sessionLevel() -> Double {
+        -(0..<16).reduce(0.0) { worst, m in
+            let g = (0..<4).map { (m >> $0) & 1 == 1 ? range($0).upperBound : range($0).lowerBound }
+            return max(worst, peak(g) - loudness(g))
         }
-        return -worst
-    }()
-    static func matchedTrim(_ g: [Double], level: Double = sessionLevel) -> Double { level - loudness(g) }
+    }
 
     static func params(_ filters: [Filter], trim: Double, fs: Double) -> EQParams {
         var p = EQParams(); p.n = Int32(filters.count); p.gain = Float(pow(10, trim / 20))
@@ -90,19 +108,19 @@ enum HD6XX {
     }
 
     // MARK: Export
-    static func parametricText(_ g: [Double]) -> String {
-        let head = String(format: "Preamp: %.1f dB\n", -peak(g))
+    func parametricText(_ g: [Double]) -> String {
+        let head = String(format: "Preamp: %.1f dB\n", 0 - peak(g))
         return head + filters(g).enumerated().map { i, f in
             String(format: "Filter %d: ON %@ Fc %.0f Hz Gain %.1f dB Q %.2f\n", i + 1, f.kind == .peak ? "PK" : "LSC", f.freq, f.gain, f.q)
         }.joined()
     }
-    static func eqMacPreset(_ g: [Double]) -> Data {
+    func eqMacPreset(_ g: [Double], name: String) -> Data {
         let bands: [[String: Any]] = filters(g).map {
             ["frequency": $0.freq, "gain": ($0.gain * 100).rounded() / 100, "bypass": false, "type": $0.kind == .peak ? 0 : 9,
              "bandwidth": (2 / log(2) * asinh(1 / (2 * $0.q)) * 1000).rounded() / 1000]
         }
-        let preset: [String: Any] = ["id": UUID().uuidString, "name": "HD 6XX Earshot", "isDefault": false, "groups": [],
-                                     "global": -peak(g), "bands": bands]
+        let preset: [String: Any] = ["id": UUID().uuidString, "name": name + " Earshot", "isDefault": false, "groups": [],
+                                     "global": 0 - peak(g), "bands": bands]
         return try! JSONSerialization.data(withJSONObject: [preset], options: [.prettyPrinted, .sortedKeys])
     }
 }
@@ -110,11 +128,14 @@ enum HD6XX {
 /// The eight picks: a wide pass over every axis, then a narrow one around each answer.
 struct Session {
     struct Round { let axis: Int, fine: Bool }
-    private(set) var values = HD6XX.centers
+    let tuning: Tuning, level: Double
+    private(set) var values: [Double]
     private(set) var queue = (0..<4).map { Round(axis: $0, fine: false) } + (0..<4).map { Round(axis: $0, fine: true) }
     private(set) var index = 0
     private(set) var flipped = Bool.random()
     private var past: [(values: [Double], queue: [Round], index: Int, flipped: Bool)] = []
+
+    init(_ t: Tuning) { tuning = t; level = t.sessionLevel(); values = t.centers }
 
     var finished: Bool { index >= queue.count }
     var round: Round { queue[min(index, queue.count - 1)] }
@@ -122,10 +143,12 @@ struct Session {
 
     /// side 0 = left, 1 = right. Which side has more is random, so position can't bias the choice.
     func option(_ side: Int) -> [Double] {
-        let a = HD6XX.axes[round.axis], step = round.fine ? a.fine : a.coarse
+        let a = Axis.all[round.axis], step = round.fine ? a.fine : a.coarse
         var v = values; v[round.axis] += (side == 1) != flipped ? step : -step
         return v
     }
+    /// Plays every option equally loud, because louder almost always seems better.
+    func trim(_ g: [Double]) -> Double { level - tuning.loudness(g) }
     /// nil = no audible difference: keep the middle and skip the finer question about it.
     mutating func pick(_ side: Int?) {
         guard !finished else { return }
