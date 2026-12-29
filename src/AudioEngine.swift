@@ -72,6 +72,20 @@ final class AudioEngine: ObservableObject {
         tick()
     }
 
+    /// Resume whatever the listener last played, or bring up a music app if there is nothing to resume.
+    func play() {
+        if demo { demoPlaying = true; return }
+        guard !starting else { return }
+        starting = true; Player.play()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self else { return }
+            starting = false
+            if !othersPlaying { Player.open() }
+        }
+    }
+    private var starting = false
+    var demoPlaying = true { didSet { phase = demoPlaying ? .live : .idle } }
+
     func select(_ d: OutputDevice) {
         if testDevice != nil { testDevice = d.name; tick(); return }
         var a = address(kAudioHardwarePropertyDefaultOutputDevice), id = d.id
@@ -229,13 +243,13 @@ final class AudioEngine: ObservableObject {
         let d = OutputDevice(id: 1, uid: "demo", name: "Scarlett Solo USB", transport: kAudioDeviceTransportTypeUSB)
         devices = [d]; device = d; phase = .live
         var n = 0
-        timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { [dsp] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { [dsp, unowned self] _ in
             var x = [Float](repeating: 0, count: 960), l = Float(0)
-            for i in 0..<960 {
+            if demoPlaying { for i in 0..<960 {
                 let t = Double(n + i) / 48000, beat = t.truncatingRemainder(dividingBy: 0.5)
                 l += 0.06 * (Float.random(in: -1...1) - l)
                 x[i] = Float(sin(2 * .pi * 55 * t) * exp(-beat * 7) * 0.4) + l * 0.5 + Float.random(in: -1...1) * Float(0.05 * exp(-beat * 12) + 0.01)
-            }
+            } }
             n += 960
             eng_process(dsp, x, x, 1, nil, nil, 1, 960)
         }

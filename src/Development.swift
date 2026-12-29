@@ -27,7 +27,7 @@ extension App {
         func finish(_ s: Int) { while t.screen == .pick { t.pick(s) } }
         let steps: [(String, () -> Void)] = [
             ("first", {}), ("search", { t.find() }), ("typed", { type("hd 6xx") }), ("arrow", { t.query = "airpods"; self.key(125) }), ("nothing", { t.query = "zzzz" }),
-            ("ready", { t.query = "hd6xx"; self.key(36) }), ("bass", { self.key(36) }), ("bass-right", { self.key(49) }), ("warmth", { self.key(124) }), ("vocals", { self.key(123) }),
+            ("silent", { self.engine.demoPlaying = false; t.query = "hd6xx"; self.key(36) }), ("ready", { self.key(36) }), ("bass", { self.key(36) }), ("bass-right", { self.key(49) }), ("warmth", { self.key(124) }), ("vocals", { self.key(123) }),
             ("treble", { self.key(125) }), ("undo", { self.key(51) }), ("done", { finish(1) }), ("adjusted", { t.beginEdit(); t.adjust(0, to: 3) }), ("undone", { self.key(51) }),
             ("target", { t.hearTarget() }), ("retarget", { t.hearTarget("Diffuse field") }), ("mine", { t.hearMine() }), ("target-drag", { t.hearTarget("Harman"); t.beginEdit(); t.adjust(1, to: 0) }), ("target-undrag", { self.key(51) }),
             ("mine-edited", { t.hearMine(); t.beginEdit(); t.adjust(0, to: 3) }), ("mine-reset", { t.hearMine() }), ("original", { self.key(49) }), ("released", { self.key(49, .keyUp) }),

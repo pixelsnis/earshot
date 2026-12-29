@@ -6,6 +6,7 @@ Search for your headphones, play a song, and keep the side you like, up to eight
 
 - **Click** the menu bar icon to tune, edit and see the graph. **Right-click** to switch sounds.
 - Each output remembers its own sound and switches by itself. Speakers are left alone.
+- No music on? Play resumes your last player, like the keyboard's play key. If nothing resumes, it opens Spotify or Music.
 - Hover a side to hold it. A small cursor shows this on the first pick, and leaves as soon as you do anything.
 - Keys while picking: ← → keep a side, ↓ no difference, space switches sides, delete goes back.
 - Keys afterwards: hold space for the original, delete undoes.
@@ -25,6 +26,7 @@ Then move `Earshot.app` to Applications.
 | File | |
 |---|---|
 | `src/AudioEngine.swift`, `src/dsp.c` | Captures system audio with a Core Audio process tap, filters it, plays it on the same output |
+| `src/Player.swift` | Resumes your music when nothing is playing |
 | `src/fit.c` | Fits four adjustable filters and up to three fixed ones from a measurement to a target |
 | `src/EQ.swift` | A tuning, loudness matching and the eight picks |
 | `src/Library.swift`, `data/` | 4,851 headphones and the targets that suit each measuring rig |

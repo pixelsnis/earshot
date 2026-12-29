@@ -196,7 +196,7 @@ struct ReadyView: View {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")!)
                     }
                 case .waiting, .ready:
-                    BoxButton(title: "Start", color: accents[0], filled: state == .ready) { tuner.start() }.disabled(state != .ready)
+                    BoxButton(title: state == .ready ? "Start" : "Play", symbol: state == .ready ? nil : "play.fill", color: accents[0], filled: state == .ready) { tuner.go() }
                     if !targets.isEmpty {
                         BoxMenu(title: "Target: \(tuner.draft?.target ?? "")") { TargetItems(targets: targets, current: tuner.draft?.target) { tuner.aim($0) } }
                     }
@@ -622,17 +622,25 @@ struct Bars: View {
 }
 
 struct BoxLabel: View {
-    let title: String, color: Color, filled: Bool
+    let title: String
+    var symbol: String?
+    let color: Color, filled: Bool
     var body: some View {
-        Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+        HStack(spacing: 6) {
+            if let symbol { Image(systemName: symbol).font(.system(size: 12, weight: .semibold)) }
+            Text(title)
+        }
+        .font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.tail)
             .foregroundStyle(filled ? .black : color)
             .padding(.horizontal, 14).frame(maxWidth: .infinity).frame(height: 38)
             .background(filled ? color : color.opacity(0.17), in: Shape.rect(Shape.box))
     }
 }
 struct BoxButton: View {
-    let title: String, color: Color, filled: Bool, action: () -> Void
-    var body: some View { Button(action: action) { BoxLabel(title: title, color: color, filled: filled) }.buttonStyle(Press()) }
+    let title: String
+    var symbol: String?
+    let color: Color, filled: Bool, action: () -> Void
+    var body: some View { Button(action: action) { BoxLabel(title: title, symbol: symbol, color: color, filled: filled) }.buttonStyle(Press()) }
 }
 struct IconButton: View {
     let symbol: String, label: String, action: () -> Void

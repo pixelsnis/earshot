@@ -60,6 +60,11 @@ final class Tuner: ObservableObject {
     func tuneAgain() { if let p = profile { original = false; prepare(p.target); retuning = p.id } }
     private func prepare(_ t: Tuning) { draft = t; draftLevel = t.sessionLevel(); screen = .ready; apply() }
     func aim(_ target: String) { if let t = draft.flatMap({ library.retarget($0, to: target) }) { draft = t; draftLevel = t.sessionLevel(); apply() } }
+    /// The ready screen's one button: Play until there is music, then Start.
+    func go() {
+        guard screen == .ready, let d = engine.device, !d.isSpeaker else { return }
+        if engine.hearing { start() } else if !engine.hearsNothing { engine.play() }
+    }
     func start() {
         guard screen == .ready, engine.phase == .live, let t = draft else { return }
         output = engine.device; lastPick = Date()
@@ -244,7 +249,7 @@ final class Tuner: ObservableObject {
         case (.home, 49) where profile != nil: if !e.isARepeat { setOriginal(down) }
         case (.home, 51) where profile != nil: if down { undoEdit() }
         case (_, 53): if down { close() }
-        case (.ready, 36), (.ready, 49), (.ready, 76): if down { start() }
+        case (.ready, 36), (.ready, 49), (.ready, 76): if down, !e.isARepeat { go() }
         case (.ready, 51): if down { back() }
         case (.pick, 123): if down, !e.isARepeat { pick(0) }
         case (.pick, 124): if down, !e.isARepeat { pick(1) }
