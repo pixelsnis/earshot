@@ -1,6 +1,7 @@
 #pragma once
 #include <CoreAudio/CoreAudio.h>
 #include <stdbool.h>
+#include "find.h"
 #include "fit.h"
 #define EQ_MAX 10
 
