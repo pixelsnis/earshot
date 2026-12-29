@@ -146,12 +146,12 @@ final class Tuner: ObservableObject {
             let t = Timer(timeInterval: s, repeats: false) { [weak self] _ in if let self { f(self) } }
             RunLoop.main.add(t, forMode: .common); hinting.append(t)
         }
-        let cross = 0.3     // into the glide, when the cursor reaches the other side
-        at(0.4) { $0.hint = .middle }
-        at(0.8) { $0.hint = .left }
-        at(2.8) { $0.hint = .right }; at(2.8 + cross) { $0.play(1) }
-        at(5.2) { $0.hint = .left }; at(5.2 + cross) { $0.play(0) }
-        at(7.2) { $0.endHint(); $0.scheduleFlip() }
+        let cross = 0.2     // into the glide, when the cursor reaches the other side
+        at(0.3) { $0.hint = .middle }
+        at(0.5) { $0.hint = .left }
+        at(1.5) { $0.hint = .right }; at(1.5 + cross) { $0.play(1) }
+        at(2.7) { $0.hint = .left }; at(2.7 + cross) { $0.play(0) }
+        at(3.7) { $0.endHint(); $0.scheduleFlip() }
     }
     private func endHint() { hinting.forEach { $0.invalidate() }; hinting = []; if hint != nil { hint = nil } }
     private func play(_ s: Int) { if side != s { side = s; apply() } }

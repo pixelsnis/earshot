@@ -69,11 +69,11 @@ extension App {
         func begin() { if t.screen != .home { t.cancel() }; t.find(); t.query = "hd6xx"; key(36); t.start() }
         at(0) { begin(); t.hover(0, true) }
         var seen: [String] = []
-        for i in 1...46 { at(0.2) { [self] in
+        for i in 1...46 { at(0.1) { [self] in
             let s = "\(t.hint.map { "\($0)" } ?? "none")/\(t.side)"; if seen.last != s { seen.append(s) }
             screen("\(dir)/\(String(format: "%02d", i)).png") } }
         at(0.1) { print(seen); check(seen.prefix(7) == ["none/0", "middle/0", "left/0", "right/0", "right/1", "left/1", "left/0"], "left, right, left again"); check(seen.count > 7 && seen[7] == "none/0", "then it goes away"); check(t.hovering == nil, "a resting mouse chooses nothing") }
-        at(1.6) { check(t.side == 1, "sides switch by themselves afterwards"); begin() }
+        at(2.4) { check(t.side == 1, "sides switch by themselves afterwards"); begin() }
         at(1) { check(t.hint != nil, "shows again next time"); mouse.x += 30; t.hover(1, true); check(t.hint == nil && t.hovering == 1 && t.side == 1, "a real hover takes over") }
         at(4) { check(t.side == 1, "and holds"); begin() }
         at(1) { self.key(124); check(t.hint == nil && t.session?.index == 1, "a pick ends it"); begin() }

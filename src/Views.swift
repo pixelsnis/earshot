@@ -261,7 +261,7 @@ struct PickView: View {
                         .transition(.opacity)
                 }
             }
-            .animation(still && tuner.hint != nil ? nil : .smooth(duration: 0.6), value: tuner.hint)
+            .animation(still && tuner.hint != nil ? nil : .smooth(duration: 0.4), value: tuner.hint)
         }
         .allowsHitTesting(false).accessibilityHidden(true)
     }
