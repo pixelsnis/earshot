@@ -60,6 +60,28 @@ extension App {
         after(0.8) { go(0) }
     }
 
+    /// The first pick's cursor: what it does when left alone, and that a real hover, key or pick takes over at once.
+    func hint(_ dir: String) {
+        let t = tuner!; var mouse = NSPoint(x: 100, y: 100), clock = 0.8
+        t.pointer = { mouse }; t.pickGap = 0
+        func at(_ s: Double, _ f: @escaping () -> Void) { clock += s; after(clock, f) }
+        func check(_ ok: Bool, _ what: String) { print(ok ? "ok  " : "FAIL", what) }
+        func begin() { if t.screen != .home { t.cancel() }; t.find(); t.query = "hd6xx"; key(36); t.start() }
+        at(0) { begin(); t.hover(0, true) }
+        var seen: [String] = []
+        for i in 1...46 { at(0.2) { [self] in
+            let s = "\(t.hint.map { "\($0)" } ?? "none")/\(t.side)"; if seen.last != s { seen.append(s) }
+            screen("\(dir)/\(String(format: "%02d", i)).png") } }
+        at(0.1) { print(seen); check(seen.prefix(7) == ["none/0", "middle/0", "left/0", "right/0", "right/1", "left/1", "left/0"], "left, right, left again"); check(seen.count > 7 && seen[7] == "none/0", "then it goes away"); check(t.hovering == nil, "a resting mouse chooses nothing") }
+        at(1.6) { check(t.side == 1, "sides switch by themselves afterwards"); begin() }
+        at(1) { check(t.hint != nil, "shows again next time"); mouse.x += 30; t.hover(1, true); check(t.hint == nil && t.hovering == 1 && t.side == 1, "a real hover takes over") }
+        at(4) { check(t.side == 1, "and holds"); begin() }
+        at(1) { self.key(124); check(t.hint == nil && t.session?.index == 1, "a pick ends it"); begin() }
+        at(1) { self.key(49); check(t.hint == nil && t.side == 1, "space ends it"); begin() }
+        at(1) { t.back(); check(t.hint == nil && t.screen == .ready, "back ends it") }
+        at(3) { check(t.hint == nil && t.side == 0, "nothing left running"); NSApp.terminate(nil) }
+    }
+
     /// Real mouse events on the menu bar icon, on synthetic audio.
     func clicks() {
         func press(_ right: Bool = false) {

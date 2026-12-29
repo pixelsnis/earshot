@@ -5,12 +5,14 @@ import SwiftUI
 /// App state: which screen is showing, which sound is playing, and what is saved.
 final class Tuner: ObservableObject {
     enum Screen { case home, search, ready, pick }
+    enum Hint { case middle, left, right }
     @Published private(set) var screen = Screen.home
     @Published private(set) var shelf = Shelf()
     @Published private(set) var draft: Tuning?      // the headphone being set up
     @Published private(set) var session: Session?
     @Published private(set) var side = 0            // which option is playing
     @Published private(set) var hovering: Int?
+    @Published private(set) var hint: Hint?         // where the demonstration cursor is
     @Published private(set) var original = false    // comparing against the untouched headphones
     @Published private(set) var edits: [Profile] = []   // earlier settings, for undo
     @Published var renaming = false
@@ -18,14 +20,14 @@ final class Tuner: ObservableObject {
     @Published private(set) var results: [Headphone] = []
     @Published var choice = 0
     @Published var paused = false { didSet { apply() } }
-    @Published var visible = false { didSet { if !visible { original = false; renaming = false }; visible ? scheduleFlip() : flip?.invalidate(); meter.run(visible); apply() } }
+    @Published var visible = false { didSet { if !visible { original = false; renaming = false; endHint() }; visible ? scheduleFlip() : flip?.invalidate(); meter.run(visible); apply() } }
 
     let engine: AudioEngine, library: Library, meter: Meter
     var close: () -> Void = {}
     private var retuning: UUID?                     // set while tuning an existing profile again
     private var output: OutputDevice?, draftLevel = 0.0
     private var flip: Timer?, lastPick = Date.distantPast
-    private var rest: NSPoint?
+    private var hinting: [Timer] = [], rest: NSPoint?
     var pointer: () -> NSPoint = { NSEvent.mouseLocation }
     private let store: UserDefaults?
     static let listen: TimeInterval = 3
@@ -62,12 +64,12 @@ final class Tuner: ObservableObject {
         guard screen == .ready, engine.phase == .live, let t = draft else { return }
         output = engine.device; lastPick = Date()
         session = Session(t); side = 0; hovering = nil; screen = .pick
-        rest = pointer(); scheduleFlip(); apply()
+        rest = pointer(); showHint(); apply()
     }
-    func cancel() { flip?.invalidate(); draft = nil; session = nil; retuning = nil; screen = .home; apply() }
+    func cancel() { endHint(); flip?.invalidate(); draft = nil; session = nil; retuning = nil; screen = .home; apply() }
     func back() {
         switch screen {
-        case .pick: if session?.canUndo == true { undo() } else { flip?.invalidate(); session = nil; screen = .ready; apply() }
+        case .pick: if session?.canUndo == true { undo() } else { endHint(); flip?.invalidate(); session = nil; screen = .ready; apply() }
         case .ready: if retuning != nil { cancel() } else { screen = .search; apply() }
         case .search: cancel()
         case .home: break
@@ -77,7 +79,7 @@ final class Tuner: ObservableObject {
     // MARK: Picks
     func pick(_ s: Int?) {
         guard screen == .pick, engine.phase == .live, Date().timeIntervalSince(lastPick) > pickGap else { return }  // ignore double clicks
-        lastPick = Date(); rest = nil
+        lastPick = Date(); endHint(); rest = nil
         session!.pick(s); side = 0; hovering = nil
         if session!.finished { finish() } else { scheduleFlip(); apply() }
     }
@@ -121,11 +123,11 @@ final class Tuner: ObservableObject {
     // MARK: Listening
     private func scheduleFlip() {
         flip?.invalidate()
-        guard screen == .pick, hovering == nil, visible else { return }
+        guard screen == .pick, hovering == nil, hint == nil, visible else { return }
         let t = Timer(timeInterval: Self.listen, repeats: true) { [weak self] _ in self?.play(1 - (self?.side ?? 0)) }
         RunLoop.main.add(t, forMode: .common); flip = t
     }
-    func flipNow() { play(1 - side); scheduleFlip() }
+    func flipNow() { endHint(); play(1 - side); scheduleFlip() }
     /// Called for every movement over a side.
     func hover(_ s: Int, _ inside: Bool) {
         if inside {
@@ -133,10 +135,25 @@ final class Tuner: ObservableObject {
             if let r = rest, hypot(pointer().x - r.x, pointer().y - r.y) < 4 { return }
             rest = nil
             guard hovering != s else { return }
-            hovering = s; play(s)
+            endHint(); hovering = s; play(s)
         } else if hovering == s { hovering = nil } else { return }
         scheduleFlip()
     }
+    /// A cursor shows the first pick's gesture: rest on the left, cross to the right, come back. Doing anything yourself ends it.
+    private func showHint() {
+        endHint(); flip?.invalidate()
+        func at(_ s: TimeInterval, _ f: @escaping (Tuner) -> Void) {
+            let t = Timer(timeInterval: s, repeats: false) { [weak self] _ in if let self { f(self) } }
+            RunLoop.main.add(t, forMode: .common); hinting.append(t)
+        }
+        let cross = 0.3     // into the glide, when the cursor reaches the other side
+        at(0.4) { $0.hint = .middle }
+        at(0.8) { $0.hint = .left }
+        at(2.8) { $0.hint = .right }; at(2.8 + cross) { $0.play(1) }
+        at(5.2) { $0.hint = .left }; at(5.2 + cross) { $0.play(0) }
+        at(7.2) { $0.endHint(); $0.scheduleFlip() }
+    }
+    private func endHint() { hinting.forEach { $0.invalidate() }; hinting = []; if hint != nil { hint = nil } }
     private func play(_ s: Int) { if side != s { side = s; apply() } }
 
     // MARK: Editing

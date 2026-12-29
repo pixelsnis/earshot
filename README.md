@@ -6,6 +6,7 @@ Search for your headphones, play a song, and keep the side you like, up to eight
 
 - **Click** the menu bar icon to tune, edit and see the graph. **Right-click** to switch sounds.
 - Each output remembers its own sound and switches by itself. Speakers are left alone.
+- Hover a side to hold it. A small cursor shows this on the first pick, and leaves as soon as you do anything.
 - Keys while picking: ← → keep a side, ↓ no difference, space switches sides, delete goes back.
 - Keys afterwards: hold space for the original, delete undoes.
 - The switch chooses what you hear: your picks or the target. Moving bars mark the one playing, and its arrow offers other targets. Your picks never change.

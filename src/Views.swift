@@ -222,6 +222,7 @@ struct PickView: View {
     @ObservedObject var tuner: Tuner
     @ObservedObject var engine: AudioEngine
     let session: Session
+    @Environment(\.accessibilityReduceMotion) private var still
     private var color: Color { accents[session.round.axis] }
 
     var body: some View {
@@ -245,7 +246,24 @@ struct PickView: View {
                     .buttonStyle(Press()).help("Can\u{2019}t hear a difference (\u{2193})")
                 option(1)
             }
+            .overlay(alignment: .topLeading) { cursor }
         }
+    }
+    /// Shows how to compare, by doing it.
+    private var cursor: some View {
+        GeometryReader { g in
+            let side = (g.size.width - 76 - 20) / 4      // centre of the left option
+            ZStack {
+                if let h = tuner.hint {
+                    Circle().fill(.white).frame(width: 20, height: 20)
+                        .overlay { Circle().stroke(.black, lineWidth: 3).padding(-1.5) }       // keeps it apart from the bars
+                        .position(x: h == .left ? side : h == .right ? g.size.width - side : g.size.width / 2, y: 31)
+                        .transition(.opacity)
+                }
+            }
+            .animation(still && tuner.hint != nil ? nil : .smooth(duration: 0.6), value: tuner.hint)
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
     private func option(_ s: Int) -> some View {
         let playing = tuner.side == s

@@ -4,7 +4,7 @@ import SwiftUI
 
 final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let args = CommandLine.arguments
-    private var demo: Bool { args.contains("--demo") || args.contains("--shots") || args.contains("--clicks") }
+    private var demo: Bool { args.contains("--demo") || args.contains("--shots") || args.contains("--clicks") || args.contains("--hint") }
     var engine: AudioEngine!, tuner: Tuner!
     let popover = NSPopover(), backing = NSView()
     private(set) weak var openMenu: NSMenu?
@@ -54,6 +54,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { [unowned self] _ in tuner.setOriginal(false) }  // a key-up can be lost with the focus
 
         if let dir = value("--shots") { engine.begin(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.show(); self.shots(dir) }; return }
+        if let dir = value("--hint") { engine.begin(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.show(); self.hint(dir) }; return }
         if args.contains("--clicks") { engine.begin(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.show(); self.clicks() }; return }
         for s in [SIGTERM, SIGINT] { signal(s, SIG_IGN); let src = DispatchSource.makeSignalSource(signal: s, queue: .main); src.setEventHandler { NSApp.terminate(nil) }; src.resume(); signalSources.append(src) }
 
