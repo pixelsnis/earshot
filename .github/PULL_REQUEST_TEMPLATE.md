@@ -1,4 +1,4 @@
-<!-- Read CONTRIBUTING.md first. New features, design changes and sound changes need an issue and my go-ahead. -->
+<!-- Read CONTRIBUTING.md first. New features, design changes, and audio changes need an issue and a go-ahead. -->
 
 ## What this changes
 
@@ -12,10 +12,10 @@
 
 ## Before and after
 
-<!-- Screenshots or screen recordings for any interface change. Write "No interface change" otherwise. -->
+<!-- Screenshots or screen recordings for any UI change, or write "No UI change". -->
 
 ## AI disclosure
 
-<!-- What was generated (none, part or all) and by which model. -->
+<!-- What was generated (none, part, or all) and which model was used. -->
 
-- [ ] I have tested this myself and I take responsibility for it
+- [ ] I tested this myself and stand behind it
