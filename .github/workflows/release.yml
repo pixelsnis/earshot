@@ -1,0 +1,121 @@
+name: Release
+
+# Only ever started by hand: Actions > Release > Run workflow.
+# It releases the version set in the Xcode project, so raise that first.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+defaults:
+  run:
+    shell: bash # stops when any command in a pipe fails
+
+env:
+  TEAM_ID: 97C62AS2FD # Aneesh Hegde
+
+jobs:
+  release:
+    name: Sign, notarize and publish
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that this can be released
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ $GITHUB_REF == refs/heads/main ]] || fail "Releases are made from main, not $GITHUB_REF_NAME."
+          for name in DEVELOPER_ID_P12 DEVELOPER_ID_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER_ID; do
+            [[ -n ${!name} ]] || fail "The repository secret $name is missing."
+          done
+          version=$(xcodebuild -project Earshot.xcodeproj -target Earshot -configuration Release -showBuildSettings | awk '$1 == "MARKETING_VERSION" {print $3}')
+          [[ -n $version ]] || fail "The project has no version."
+          tags=$(git ls-remote --tags origin "refs/tags/v$version")
+          [[ -z $tags ]] || fail "v$version already exists. Raise the version in the Xcode project first."
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Run the sound checks
+        run: >
+          xcodebuild test -quiet -project Earshot.xcodeproj -scheme Earshot -derivedDataPath build
+          -destination "platform=macOS,arch=arm64" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=-
+
+      - name: Import the signing certificate
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(uuidgen)
+          base64 --decode <<< "$DEVELOPER_ID_P12" > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$DEVELOPER_ID_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/certificate.p12"
+
+      # Notarization needs a secure timestamp and refuses the debugging entitlement that Xcode adds to plain builds.
+      - name: Build and sign
+        run: >
+          xcodebuild build -quiet -project Earshot.xcodeproj -scheme Earshot -configuration Release
+          -derivedDataPath build -destination "generic/platform=macOS"
+          CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM="$TEAM_ID"
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO OTHER_CODE_SIGN_FLAGS=--timestamp
+
+      - name: Notarize
+        env:
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          app=build/Build/Products/Release/Earshot.app
+          printf '%s' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          login=(--key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/submission.zip"
+          result=$(xcrun notarytool submit "$RUNNER_TEMP/submission.zip" "${login[@]}" --wait --timeout 40m --output-format json) || true
+          echo "$result"
+          if [[ $(jq -r .status <<< "$result") != Accepted ]]; then
+            id=$(jq -r '.id // empty' <<< "$result")
+            [[ -z $id ]] || xcrun notarytool log "$id" "${login[@]}" || true
+            echo "::error::Apple did not notarize the app."
+            exit 1
+          fi
+          xcrun stapler staple "$app"
+          ditto -c -k --keepParent "$app" Earshot.zip
+
+      - name: Check the download
+        run: |
+          ditto -x -k Earshot.zip "$RUNNER_TEMP/download"
+          app="$RUNNER_TEMP/download/Earshot.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          details=$(codesign -dvv "$app" 2>&1)
+          echo "$details"
+          grep -q "^TeamIdentifier=$TEAM_ID$" <<< "$details"
+          grep -q 'flags=.*runtime' <<< "$details"
+          archs=$(lipo -archs "$app/Contents/MacOS/Earshot")
+          [[ $archs == *arm64* && $archs == *x86_64* ]] || { echo "::error::The app is not universal."; exit 1; }
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" Earshot.zip --title "Earshot $VERSION" --target "$GITHUB_SHA" --generate-notes
+
+      - name: Remove the signing keys
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary.p8"
