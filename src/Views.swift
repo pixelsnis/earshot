@@ -255,8 +255,7 @@ struct PickView: View {
             let side = (g.size.width - 76 - 20) / 4      // centre of the left option
             ZStack {
                 if let h = tuner.hint {
-                    Circle().fill(.white).frame(width: 20, height: 20)
-                        .overlay { Circle().stroke(.black, lineWidth: 3).padding(-1.5) }       // keeps it apart from the bars
+                    Circle().fill(.white.opacity(0.75)).frame(width: 20, height: 20)
                         .position(x: h == .left ? side : h == .right ? g.size.width - side : g.size.width / 2, y: 31)
                         .transition(.opacity)
                 }
