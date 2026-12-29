@@ -16,6 +16,8 @@ for arch in arm64 x86_64; do compile $arch build/Earshot-$arch src/*.swift; done
 lipo -create build/Earshot-arm64 build/Earshot-x86_64 -output $APP/Contents/MacOS/Earshot
 cp Info.plist $APP/Contents/
 cp data/* $APP/Contents/Resources/
+# The menu bar uses the same drawing, cropped to its edges: six columns of 2 points each, as tall as its neighbours.
+sed 's/viewBox="[^"]*" width="1024" height="1024"/viewBox="227 227 570 570" width="12" height="12"/' Earshot.icon/Assets/levels.svg > $APP/Contents/Resources/MenuBar.svg
 # Assets.car carries every icon style for macOS 26 and later; the .icns beside it is for older versions.
 xcrun actool Earshot.icon --compile $APP/Contents/Resources --app-icon Earshot --platform macosx --target-device mac \
   --minimum-deployment-target 15.0 --output-partial-info-plist build/icon.plist --errors --warnings > build/icon.log || { cat build/icon.log; exit 1; }

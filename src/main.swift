@@ -37,7 +37,9 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         tuner.close = { [popover] in popover.performClose(nil) }
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "slider.vertical.3", accessibilityDescription: "Earshot")
+        let mark = Bundle.main.image(forResource: "MenuBar") ?? NSImage(systemSymbolName: "slider.vertical.3", accessibilityDescription: nil)
+        mark?.isTemplate = true; mark?.accessibilityDescription = "Earshot"       // macOS colours it to suit the menu bar
+        item.button?.image = mark
         item.button?.target = self; item.button?.action = #selector(clicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp]); item.button?.toolTip = "Click to open Earshot. Right-click to switch sounds."
 
