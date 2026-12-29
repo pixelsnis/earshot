@@ -89,13 +89,12 @@ struct UntunedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Title(speaker ? "Where are your headphones?" : first ? "Find your sound" : engine.device?.name ?? "")
+                Title(speaker ? "Where are your headphones?" : "Find your sound")
                 Spacer()
                 AppMenu(tuner: tuner)
             }
             .frame(height: 28).inset()
-            Text(speaker ? "Earshot leaves speakers alone." : first ? "Play music and keep the side you like. Takes about a minute." : "No EQ on this output yet.")
-                .font(.system(size: 13)).foregroundStyle(quiet).padding(.top, 6).inset()
+            OutputLine(engine: engine, before: "No EQ on ").padding(.top, 6).inset()
             Spacer(minLength: 0)
             Bars(meter: tuner.meter, color: accents[0], active: !speaker, copies: 2).frame(height: 40).inset()
             Spacer(minLength: 0)
@@ -181,8 +180,7 @@ struct ReadyView: View {
             HStack { Title(title); Spacer(); IconButton(symbol: "chevron.left", label: "Back") { tuner.back() }.padding(.trailing, -6) }.frame(height: 28).inset()
             Group {
                 if state == .waiting, tuner.shelf.profiles.isEmpty { Text("macOS will ask to share your Mac’s audio. Nothing is recorded or sent.") }
-                else if tuner.draft?.stock == nil { Text("\(tuner.draft?.headphone ?? ""), tuned by ear alone") }
-                else { Text(tuner.draft?.headphone ?? "") }
+                else { OutputLine(engine: engine, before: "\(tuner.draft?.headphone ?? "") on ") }
             }
             .font(.system(size: 13)).foregroundStyle(quiet).lineLimit(1).padding(.top, 6).inset()
             Spacer(minLength: 0)
@@ -274,10 +272,10 @@ struct ProfileView: View {
     @State private var name = ""
     @FocusState private var naming: Bool
     private var filters: [Filter] { profile.tuning.filters(profile.gains) }
-    private var status: String {
+    private var status: String? {
         if tuner.original { return "Without EQ" }
         if engine.hearsNothing { return "Can’t hear your music. Check audio access in System Settings." }
-        return (tuner.paused ? "Paused on " : "On ") + (engine.device?.name ?? "")
+        return nil
     }
 
     var body: some View {
@@ -303,7 +301,11 @@ struct ProfileView: View {
                 AppMenu(tuner: tuner)
             }
             .frame(height: 28).inset()
-            Text(status).font(.system(size: 13)).foregroundStyle(quiet).lineLimit(1).padding(.top, 4).inset()
+            Group {
+                if let status { Text(status).font(.system(size: 13)).foregroundStyle(quiet).lineLimit(1) }
+                else { OutputLine(engine: engine, before: tuner.paused ? "Paused on " : "On ") }
+            }
+            .padding(.top, 4).inset()
             Spacer(minLength: 0)
             Group {
                 Curve(tuning: profile.tuning, filters: tuner.original ? [] : filters, targets: tuner.library.targets(profile.tuning.rig)) { tuner.retarget($0) }.frame(height: 190).inset()
@@ -506,6 +508,23 @@ struct BoxMenu<Items: View>: View {
     var body: some View {
         Menu { items } label: { BoxLabel(title: title, color: .white, filled: false) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+    }
+}
+/// Names the output wherever it matters, and changes it on the spot. This is the Mac's own output setting, because that is what Earshot plays through.
+struct OutputLine: View {
+    @ObservedObject var engine: AudioEngine
+    let before: String
+    var body: some View {
+        Menu {
+            ForEach(engine.devices) { d in Toggle(d.name, isOn: Binding(get: { d.uid == engine.device?.uid }, set: { _ in engine.select(d) })) }
+        } label: {
+            HStack(spacing: 5) {
+                (Text(before).foregroundStyle(quiet) + Text(engine.device?.name ?? "no output").foregroundStyle(.white)).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(quiet)
+            }
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Change the Mac’s sound output").accessibilityLabel("Output: \(engine.device?.name ?? "none")")
     }
 }
 struct OutputMenu: View {

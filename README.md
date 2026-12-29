@@ -8,7 +8,7 @@ Search for your headphones, play a song, and keep the side you like, up to eight
 - Each output remembers its own sound and switches by itself. Speakers are left alone.
 - Keys while picking: ← → keep a side, ↓ no difference, space switches sides, delete goes back.
 - Keys afterwards: hold space for the original, delete undoes.
-- The middle of every slider is the target. Change the target from the graph's legend.
+- The middle of every slider is the target. Change the target from the graph's legend. The output's name is a menu wherever it appears.
 - Audio stays on the Mac. Earshot makes no network requests.
 
 ## Build
