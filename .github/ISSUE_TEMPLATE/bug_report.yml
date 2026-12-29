@@ -1,0 +1,25 @@
+name: Bug report
+description: Something in Earshot is broken or behaves oddly
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got. Screenshots or recordings help.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Earshot version or commit
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: macOS version and Mac
+      placeholder: macOS 15.5, M2 MacBook Air
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Headphones and how they're connected
+      placeholder: Sennheiser HD 6XX through a USB DAC

@@ -122,6 +122,10 @@ Open `Earshot.xcodeproj`. New files in these folders join the project by themsel
 
 It builds without a developer account. To sign with yours, select the **Earshot** target, open **Signing & Capabilities** and choose your team. macOS then remembers the audio permission between builds.
 
+## Contributing
+
+Bug reports and small fixes are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you start on anything bigger.
+
 ## Credits and licence
 
 The measurements and target curves come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen, which collects them from oratory1990, Innerfidelity, Super Review, Rtings and many others. [CREDITS.md](CREDITS.md) lists them all.
