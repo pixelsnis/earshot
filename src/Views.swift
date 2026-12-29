@@ -9,6 +9,19 @@ private let accents: [Color] = [
 ]
 private let quiet = Color(white: 0.62)
 
+/// Corners nest: every inner radius is the radius around it minus the gap between them.
+private enum Shape {
+    static let window: CGFloat = if #available(macOS 26, *) { 20 } else { 10 }     // the system popover's own corner
+    static let padding: CGFloat = 10
+    static let box = inside(window, padding)
+    static func inside(_ outer: CGFloat, _ gap: CGFloat) -> CGFloat { max(5, outer - gap) }
+    static func rect(_ radius: CGFloat) -> RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
+}
+private extension View {
+    /// Text and graphics sit a little further in than boxes, in line with the text inside a list row.
+    func inset() -> some View { padding(.horizontal, 8) }
+}
+
 struct RootView: View {
     @ObservedObject var tuner: Tuner
     @ObservedObject var engine: AudioEngine
@@ -16,11 +29,11 @@ struct RootView: View {
 
     static func size(_ t: Tuner) -> CGSize {
         let height: CGFloat = switch t.screen {
-        case .search: 400
-        case .home: if let p = t.profile, !t.engine.eqMacRunning { 508 + 21 * CGFloat(p.tuning.fixed.count + 5) } else { 212 }
-        default: 212
+        case .search: 380
+        case .home: if let p = t.profile, !t.engine.eqMacRunning { 490 + 21 * CGFloat(p.tuning.fixed.count + 5) } else { 194 }
+        default: 194
         }
-        return CGSize(width: 440, height: height)
+        return CGSize(width: 408, height: height)
     }
     private var page: String { "\(tuner.screen) \(tuner.session?.index ?? 0) \(tuner.profile?.id.uuidString ?? "")" }
 
@@ -36,7 +49,7 @@ struct RootView: View {
             case .pick: if let s = tuner.session { PickView(tuner: tuner, engine: engine, session: s).id(s.index).transition(swap) }
             }
         }
-        .padding(.horizontal, 26).padding(.vertical, 22)
+        .padding(.top, 4).padding(Shape.padding)
         .frame(width: Self.size(tuner).width, height: Self.size(tuner).height)
         .background(Color.black.ignoresSafeArea())
         .animation(still ? nil : .smooth(duration: 0.28), value: page)
@@ -57,10 +70,10 @@ private struct Title: View {
 struct EqMacView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack { Title("Quit eqMac first"); Spacer(); AppMenu() }.frame(height: 28)
-            Text("Two EQs at once would both change your sound.").font(.system(size: 13)).foregroundStyle(quiet).padding(.top, 8)
+            HStack { Title("Quit eqMac first"); Spacer(); AppMenu() }.frame(height: 28).inset()
+            Text("Two EQs at once would both change your sound.").font(.system(size: 13)).foregroundStyle(quiet).padding(.top, 6).inset()
             Spacer(minLength: 0)
-            PillButton(title: "Quit eqMac", color: accents[0], filled: true) {
+            BoxButton(title: "Quit eqMac", color: accents[0], filled: true) {
                 NSRunningApplication.runningApplications(withBundleIdentifier: "com.bitgapp.eqmac").forEach { $0.terminate() }
             }
         }
@@ -80,20 +93,20 @@ struct UntunedView: View {
                 Spacer()
                 AppMenu(tuner: tuner)
             }
-            .frame(height: 28)
+            .frame(height: 28).inset()
             Text(speaker ? "Earshot leaves speakers alone." : first ? "Play music and keep the side you like. Takes about a minute." : "No EQ on this output yet.")
-                .font(.system(size: 13)).foregroundStyle(quiet).padding(.top, 8)
+                .font(.system(size: 13)).foregroundStyle(quiet).padding(.top, 6).inset()
             Spacer(minLength: 0)
-            Bars(meter: tuner.meter, color: accents[0], active: !speaker, copies: 2).frame(height: 40)
+            Bars(meter: tuner.meter, color: accents[0], active: !speaker, copies: 2).frame(height: 40).inset()
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 if speaker {
-                    if let s = engine.suggestion { PillButton(title: s.name, color: accents[0], filled: true) { engine.select(s) } }
+                    if let s = engine.suggestion { BoxButton(title: s.name, color: accents[0], filled: true) { engine.select(s) } }
                     OutputMenu(engine: engine, title: engine.suggestion == nil ? "Choose output" : "Other")
                 } else {
-                    PillButton(title: first ? "Choose headphones" : "New headphones", color: accents[0], filled: true) { tuner.find() }
+                    BoxButton(title: first ? "Choose headphones" : "New headphones", color: accents[0], filled: true) { tuner.find() }
                     if !first {
-                        PillMenu(title: "Use a saved sound") { ForEach(tuner.shelf.profiles) { p in Button(p.name) { tuner.assign(p.id) } } }
+                        BoxMenu(title: "Use a saved sound") { ForEach(tuner.shelf.profiles) { p in Button(p.name) { tuner.assign(p.id) } } }
                     }
                 }
             }
@@ -115,7 +128,7 @@ struct SearchView: View {
                     .focused($focused).autocorrectionDisabled()
                 IconButton(symbol: "xmark", label: "Cancel") { tuner.cancel() }.padding(.trailing, -6)
             }
-            .frame(height: 28)
+            .frame(height: 28).inset()
             VStack(spacing: 2) {
                 ForEach(Array(tuner.results.enumerated()), id: \.element.id) { i, h in
                     Button { tuner.choose(h) } label: {
@@ -124,20 +137,20 @@ struct SearchView: View {
                             Spacer(minLength: 0)
                             Text(h.source).font(.system(size: 12)).foregroundStyle(quiet).lineLimit(1).fixedSize()
                         }
-                        .padding(.horizontal, 12).frame(height: 38)
-                        .background(Color(white: i == tuner.choice ? 0.17 : 0), in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
+                        .inset().frame(height: 38)
+                        .background(Color(white: i == tuner.choice ? 0.17 : 0), in: Shape.rect(Shape.box)).contentShape(Rectangle())
                     }
                     .buttonStyle(Press()).onHover { if $0 { tuner.choice = i } }
                     .accessibilityLabel("\(h.name), measured by \(h.source)")
                 }
             }
-            .padding(.horizontal, -12).padding(.top, 14)
+            .padding(.top, 10)
             if tuner.results.isEmpty {
                 Text(tuner.query.isEmpty ? "\(tuner.library.headphones.count.formatted()) headphones and earphones" : "Not in the library")
-                    .font(.system(size: 13)).foregroundStyle(quiet)
+                    .font(.system(size: 13)).foregroundStyle(quiet).inset()
             }
             Spacer(minLength: 0)
-            PillButton(title: "Mine isn’t listed", color: .white, filled: false) { tuner.chooseUnlisted() }
+            BoxButton(title: "Mine isn’t listed", color: .white, filled: false) { tuner.chooseUnlisted() }
         }
         .onAppear { DispatchQueue.main.async { focused = true } }
     }
@@ -165,29 +178,29 @@ struct ReadyView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack { Title(title); Spacer(); IconButton(symbol: "chevron.left", label: "Back") { tuner.back() }.padding(.trailing, -6) }.frame(height: 28)
+            HStack { Title(title); Spacer(); IconButton(symbol: "chevron.left", label: "Back") { tuner.back() }.padding(.trailing, -6) }.frame(height: 28).inset()
             Group {
                 if state == .waiting, tuner.shelf.profiles.isEmpty { Text("macOS will ask to share your Mac’s audio. Nothing is recorded or sent.") }
                 else if tuner.draft?.stock == nil { Text("\(tuner.draft?.headphone ?? ""), tuned by ear alone") }
                 else { Text(tuner.draft?.headphone ?? "") }
             }
-            .font(.system(size: 13)).foregroundStyle(quiet).lineLimit(1).padding(.top, 8)
+            .font(.system(size: 13)).foregroundStyle(quiet).lineLimit(1).padding(.top, 6).inset()
             Spacer(minLength: 0)
-            Bars(meter: tuner.meter, color: accents[0], active: true, copies: 2).frame(height: 40)
+            Bars(meter: tuner.meter, color: accents[0], active: true, copies: 2).frame(height: 40).inset()
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 switch state {
                 case .speakers:
-                    if let s = engine.suggestion { PillButton(title: s.name, color: accents[0], filled: true) { engine.select(s) } }
+                    if let s = engine.suggestion { BoxButton(title: s.name, color: accents[0], filled: true) { engine.select(s) } }
                     OutputMenu(engine: engine, title: engine.suggestion == nil ? "Choose output" : "Other")
                 case .blocked:
-                    PillButton(title: "Allow audio access", color: accents[0], filled: true) {
+                    BoxButton(title: "Allow audio access", color: accents[0], filled: true) {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")!)
                     }
                 case .waiting, .ready:
-                    PillButton(title: "Start", color: accents[0], filled: state == .ready) { tuner.start() }.disabled(state != .ready)
+                    BoxButton(title: "Start", color: accents[0], filled: state == .ready) { tuner.start() }.disabled(state != .ready)
                     if !targets.isEmpty {
-                        PillMenu(title: "Target: \(tuner.draft?.target ?? "")") { TargetItems(targets: targets, current: tuner.draft?.target) { tuner.aim($0) } }
+                        BoxMenu(title: "Target: \(tuner.draft?.target ?? "")") { TargetItems(targets: targets, current: tuner.draft?.target) { tuner.aim($0) } }
                     }
                 }
             }
@@ -226,11 +239,11 @@ struct PickView: View {
                 .accessibilityElement().accessibilityLabel("Pick \(session.index + 1) of \(session.queue.count)")
                 IconButton(symbol: "arrow.uturn.backward", label: "Back") { tuner.back() }.padding(.trailing, -6)
             }
-            .frame(height: 28)
+            .frame(height: 28).inset()
             Spacer(minLength: 0)
             HStack(alignment: .bottom, spacing: 10) {
                 option(0)
-                Button { tuner.pick(nil) } label: { PillLabel(title: "Same", color: .white, filled: false).frame(width: 76) }
+                Button { tuner.pick(nil) } label: { BoxLabel(title: "Same", color: .white, filled: false).frame(width: 76) }
                     .buttonStyle(Press()).help("Can\u{2019}t hear a difference (\u{2193})")
                 option(1)
             }
@@ -240,8 +253,8 @@ struct PickView: View {
         let playing = tuner.side == s
         return Button { tuner.pick(s) } label: {
             VStack(spacing: 16) {
-                Bars(meter: tuner.meter, color: color, active: playing).frame(height: 62)
-                PillLabel(title: s == 0 ? "\u{2190}" : "\u{2192}", color: color, filled: playing)
+                Bars(meter: tuner.meter, color: color, active: playing).frame(height: 62).inset()
+                BoxLabel(title: s == 0 ? "\u{2190}" : "\u{2192}", color: color, filled: playing)
             }
             .contentShape(Rectangle())
         }
@@ -289,26 +302,26 @@ struct ProfileView: View {
                 if !tuner.edits.isEmpty { IconButton(symbol: "arrow.uturn.backward", label: "Undo") { tuner.undoEdit() } }
                 AppMenu(tuner: tuner)
             }
-            .frame(height: 28)
-            Text(status).font(.system(size: 13)).foregroundStyle(quiet).lineLimit(1).padding(.top, 4)
+            .frame(height: 28).inset()
+            Text(status).font(.system(size: 13)).foregroundStyle(quiet).lineLimit(1).padding(.top, 4).inset()
             Spacer(minLength: 0)
             Group {
-                Curve(tuning: profile.tuning, filters: tuner.original ? [] : filters, targets: tuner.library.targets(profile.tuning.rig)) { tuner.retarget($0) }.frame(height: 190)
+                Curve(tuning: profile.tuning, filters: tuner.original ? [] : filters, targets: tuner.library.targets(profile.tuning.rig)) { tuner.retarget($0) }.frame(height: 190).inset()
                 Spacer(minLength: 0)
                 SourceSwitch(tuner: tuner, profile: profile)
                 Spacer(minLength: 0)
-                HStack(spacing: 22) { ForEach(0..<4, id: \.self) { TickSlider(tuner: tuner, index: $0) } }
+                HStack(spacing: 22) { ForEach(0..<4, id: \.self) { TickSlider(tuner: tuner, index: $0) } }.inset()
                 Spacer(minLength: 0)
-                Settings(filters: filters, preamp: 0 - profile.tuning.peak(profile.gains))
+                Settings(filters: filters, preamp: 0 - profile.tuning.peak(profile.gains)).inset()
             }
             .opacity(tuner.original ? 0.35 : 1)
             Spacer(minLength: 0)
             HStack(spacing: 10) {
-                PillLabel(title: "Hold for original", color: .white, filled: tuner.original)
-                    .contentShape(Capsule())
+                BoxLabel(title: "Hold for original", color: .white, filled: tuner.original)
+                    .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0).onChanged { _ in tuner.setOriginal(true) }.onEnded { _ in tuner.setOriginal(false) })
                     .accessibilityAddTraits(.isButton).accessibilityAction { tuner.setOriginal(!tuner.original) }
-                PillButton(title: "Done", color: accents[0], filled: true) { tuner.close() }
+                BoxButton(title: "Done", color: accents[0], filled: true) { tuner.close() }
             }
         }
         .animation(.easeOut(duration: 0.15), value: tuner.original)
@@ -377,18 +390,19 @@ struct Curve: View {
 struct SourceSwitch: View {
     @ObservedObject var tuner: Tuner
     let profile: Profile
+    private static let gap: CGFloat = 3
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Self.gap) {
             segment("My picks", profile.picks)
             segment(profile.tuning.target ?? "No change", profile.tuning.centers)
         }
-        .padding(4).background(Color(white: 0.11), in: Capsule())
+        .padding(Self.gap).background(Color(white: 0.11), in: Shape.rect(Shape.box))
     }
     private func segment(_ title: String, _ gains: [Double]) -> some View {
         let on = tuner.isUsing(gains)
         return Button { tuner.use(gains) } label: {
             Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(on ? .black : .white)
-                .frame(maxWidth: .infinity).frame(height: 28).background(on ? .white : .clear, in: Capsule()).contentShape(Capsule())
+                .frame(maxWidth: .infinity).frame(height: 28).background(on ? .white : .clear, in: Shape.rect(Shape.inside(Shape.box, Self.gap))).contentShape(Rectangle())
         }
         .buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -486,18 +500,18 @@ struct AppMenu: View {
     }
 }
 
-struct PillMenu<Items: View>: View {
+struct BoxMenu<Items: View>: View {
     let title: String
     @ViewBuilder let items: Items
     var body: some View {
-        Menu { items } label: { PillLabel(title: title, color: .white, filled: false) }
+        Menu { items } label: { BoxLabel(title: title, color: .white, filled: false) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
     }
 }
 struct OutputMenu: View {
     @ObservedObject var engine: AudioEngine
     let title: String
-    var body: some View { PillMenu(title: title) { ForEach(engine.devices.filter { !$0.isSpeaker }) { d in Button(d.name) { engine.select(d) } } }.accessibilityLabel("Output: \(title)") }
+    var body: some View { BoxMenu(title: title) { ForEach(engine.devices.filter { !$0.isSpeaker }) { d in Button(d.name) { engine.select(d) } } }.accessibilityLabel("Output: \(title)") }
 }
 
 // MARK: Parts
@@ -520,18 +534,18 @@ struct Bars: View {
     }
 }
 
-struct PillLabel: View {
+struct BoxLabel: View {
     let title: String, color: Color, filled: Bool
     var body: some View {
         Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.tail)
             .foregroundStyle(filled ? .black : color)
             .padding(.horizontal, 14).frame(maxWidth: .infinity).frame(height: 38)
-            .background(filled ? color : color.opacity(0.17), in: Capsule())
+            .background(filled ? color : color.opacity(0.17), in: Shape.rect(Shape.box))
     }
 }
-struct PillButton: View {
+struct BoxButton: View {
     let title: String, color: Color, filled: Bool, action: () -> Void
-    var body: some View { Button(action: action) { PillLabel(title: title, color: color, filled: filled) }.buttonStyle(Press()) }
+    var body: some View { Button(action: action) { BoxLabel(title: title, color: color, filled: filled) }.buttonStyle(Press()) }
 }
 struct IconButton: View {
     let symbol: String, label: String, action: () -> Void
