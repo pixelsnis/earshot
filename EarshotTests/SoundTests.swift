@@ -8,7 +8,7 @@ private let N = 48000
 private func find(_ s: String) -> Headphone { library.search(s, limit: 1)[0] }
 private func check(_ ok: Bool, _ what: String, line: UInt = #line) { XCTAssertTrue(ok, what, line: line) }
 private func corner(_ t: Tuning, _ up: Bool) -> [Double] { (0..<4).map { up ? t.range($0).upperBound : t.range($0).lowerBound } }
-private func run(_ e: OpaquePointer, _ x: [Float]) -> [Float] {
+private func render(_ e: OpaquePointer, _ x: [Float]) -> [Float] {
     var l = [Float](repeating: 0, count: x.count), r = l
     for i in stride(from: 0, to: x.count, by: 512) { let n = min(512, x.count - i)
         x.withUnsafeBufferPointer { p in l.withUnsafeMutableBufferPointer { a in r.withUnsafeMutableBufferPointer { b in
@@ -34,7 +34,7 @@ final class SoundTests: XCTestCase {
             for g in [hd.centers, corner(hd, true), corner(hd, false)] {
                 for f in [30.0, 60, 95, 200, 500, 1216, 2160, 3000, 8500, 12000] {
                     let e = eng_new()!; eng_reset(e, fs, false); var p = Tuning.params(hd.filters(g), trim: -10, fs: fs); eng_set(e, &p)
-                    let y = run(e, sine(f, 0.1, N * 2, fs))
+                    let y = render(e, sine(f, 0.1, N * 2, fs))
                     let got = 20 * log10(rms(y[N...]) / rms(sine(f, 0.1, N * 2, fs)[N...]))
                     worst = max(worst, abs(got - (hd.filters(g).reduce(-10) { $0 + $1.decibels(at: f, fs) })))
                 }
@@ -46,9 +46,9 @@ final class SoundTests: XCTestCase {
     /// Switching A/B does not click: no sample jump beyond what the tone itself makes.
     func testSwitchingDoesNotClick() {
         let e = eng_new()!; var a = Tuning.params(hd.filters([8, -4, -3, 5]), trim: -8, fs: 48000), b = Tuning.params(hd.filters([3, -1, 0, 1]), trim: -8, fs: 48000)
-        eng_set(e, &a); _ = run(e, sine(60, 0.5))
+        eng_set(e, &a); _ = render(e, sine(60, 0.5))
         var y: [Float] = []; let tone = sine(60, 0.5, N)
-        for k in 0..<20 { if k % 2 == 0 { eng_set(e, &b) } else { eng_set(e, &a) }; y += run(e, Array(tone[(k * 2400)..<((k + 1) * 2400)])) }
+        for k in 0..<20 { if k % 2 == 0 { eng_set(e, &b) } else { eng_set(e, &a) }; y += render(e, Array(tone[(k * 2400)..<((k + 1) * 2400)])) }
         let jump = zip(y, y.dropFirst()).map { abs($1 - $0) }.max()!
         let allowed: Double = 2 * Double.pi * 60 / 48000 * 0.5 * 1.15
         check(Double(jump) < allowed, "no click on switching (largest step \(jump))")
@@ -77,7 +77,7 @@ final class SoundTests: XCTestCase {
             pink.append(Float((bq[0...5].reduce(0, +) + bq[6] + w * 0.5362) * 0.03)); bq[6] = w * 0.115926 }
         var spread = 0.0
         for i in 0..<4 { var lo = hd.centers, hi = lo; lo[i] -= Axis.all[i].coarse; hi[i] += Axis.all[i].coarse
-            let l = [lo, hi].map { g -> Double in let e = eng_new()!; var p = Tuning.params(hd.filters(g), trim: -10 - hd.loudness(g), fs: 48000); eng_set(e, &p); return kpower(Array(run(e, pink)[4800...])) }
+            let l = [lo, hi].map { g -> Double in let e = eng_new()!; var p = Tuning.params(hd.filters(g), trim: -10 - hd.loudness(g), fs: 48000); eng_set(e, &p); return kpower(Array(render(e, pink)[4800...])) }
             print("     \(Axis.all[i].name): \(String(format: "%+.2f", l[1] - l[0])) dB"); spread = max(spread, abs(l[1] - l[0])) }
         check(spread < 1, "widest A/B pairs within 1 dB on pink noise")
     }
@@ -85,7 +85,7 @@ final class SoundTests: XCTestCase {
     /// Limiter: full scale in, never above full scale out.
     func testLimiterHoldsFullScale() {
         let e2 = eng_new()!; var hot = Tuning.params(hd.filters(corner(hd, true)), trim: 6, fs: 48000); eng_set(e2, &hot)
-        check(run(e2, sine(40, 1)).map(abs).max()! <= 1, "limiter holds full scale")
+        check(render(e2, sine(40, 1)).map(abs).max()! <= 1, "limiter holds full scale")
     }
 
     /// Version 1 profiles keep their exact sound.
