@@ -37,4 +37,6 @@ Measurements are only compared with targets made for the same kind of rig. On Br
 
 There is no equal-loudness (Fletcher-Munson) compensation on purpose: it needs the real level at your ears, and macOS cannot see an amplifier's volume knob.
 
-See [CREDITS.md](CREDITS.md) for where the data comes from.
+## Licence
+
+The code is under the [MIT licence](LICENSE). The headphone data in `data/` comes from other people: see [CREDITS.md](CREDITS.md).
