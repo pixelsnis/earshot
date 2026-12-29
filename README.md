@@ -1,42 +1,117 @@
+<div align="center">
+
+<img src="docs/icon.png" width="160" alt="Earshot app icon">
+
 # Earshot
 
-A menu bar app that finds an EQ for your headphones by ear, then keeps it on. macOS 15 or later.
+**Find your headphones' EQ by ear, from the Mac menu bar.**
 
-Search for your headphones, play a song, and keep the side you like, up to eight times. Earshot starts from a published measurement of your headphones corrected towards a target, so every choice is already a sensible one.
+[![macOS 15 or later](https://img.shields.io/badge/macOS-15%20or%20later-FF7A33)](#install)
+[![Apple silicon and Intel](https://img.shields.io/badge/Mac-Apple%20silicon%20%26%20Intel-FF7A33)](#install)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-FF7A33)](LICENSE)
 
-- **Click** the menu bar icon to tune, edit and see the graph. **Right-click** to switch sounds.
-- Each output remembers its own sound and switches by itself. Speakers are left alone.
-- No music on? Play resumes your last player, like the keyboard's play key. If nothing resumes, it opens Spotify or Music.
-- Hover a side to hold it. A small cursor shows this on the first pick, and leaves as soon as you do anything.
-- Keys while picking: ← → keep a side, ↓ no difference, space switches sides, delete goes back.
-- Keys afterwards: hold space for the original, delete undoes.
-- The switch chooses what you hear: your picks or the target. Moving bars mark the one playing, and its arrow offers other targets. Your picks never change.
-- The middle of every slider is the target. The output's name is a menu wherever it appears.
-- Audio stays on the Mac. Earshot makes no network requests.
+[Install](#install) · [Using Earshot](#using-earshot) · [How it works](#how-it-works) · [Credits](#credits-and-licence)
 
-## Build
+</div>
 
-    ./build.sh          # Earshot.app, Apple silicon and Intel
-    ./build.sh test     # also runs the sound checks
+---
 
-Needs Xcode 26 or later, for the icon. Then move `Earshot.app` to Applications.
+Search for your headphones, play a song you know well, and keep the side you like, up to eight times. Earshot turns your choices into an EQ and keeps it on for everything your Mac plays.
+
+It starts from a published measurement of your headphones, already corrected towards a well-known target, so every choice is a sensible one.
+
+<div align="center">
+
+<img src="docs/screenshots.png" width="800" alt="Three Earshot windows: searching for the Sennheiser HD 6XX, comparing two bass levels, and the finished EQ with its graph, sliders and filter values">
+
+</div>
+
+## Features
+
+- **Tune by listening.** Each pick compares two versions of your own music, matched in loudness so the louder one doesn't win by default.
+- **4,851 headphones and earphones built in.** If yours isn't listed, you can still tune it from flat.
+- **A sound for every output.** Earshot remembers which sound belongs to which output and switches by itself. Your Mac's speakers are left alone.
+- **Your picks against the target.** Switch between your sound and targets such as Harman or Diffuse field at any time. Your picks never change.
+- **Everything stays adjustable.** See the graph and the exact filters, move four sliders, or hold a button to hear the original.
+- **Take it with you.** Export a sound as a parametric EQ text file or an eqMac preset.
+- **Private.** Audio stays on your Mac and is never recorded. Earshot makes no network requests.
+
+## Install
+
+There is no ready-made download yet, so you build Earshot yourself. You need macOS 15 or later to run it, and Xcode 26 or later to build it.
+
+```sh
+git clone https://github.com/pixelsnis/earshot.git
+cd earshot
+./build.sh
+mv Earshot.app /Applications/
+open /Applications/Earshot.app
+```
+
+The app runs on both Apple silicon and Intel Macs.
+
+> [!NOTE]
+> macOS asks for permission to capture audio the first time you tune. Earshot needs it to apply the EQ to what you are playing.
+
+> [!TIP]
+> If you use eqMac, quit it first. Two EQs at once would both change your sound.
+
+## Using Earshot
+
+1. **Click** the menu bar icon and choose your headphones.
+2. **Play a song you know well.** If nothing is on, Play resumes your last player, or opens Spotify or Music.
+3. **Pick the side you like**, for bass, warmth, vocals and treble, then once more in finer steps. If you can't hear a difference, choose Same.
+4. **Press Done.** The EQ stays on.
+
+Click the icon again to edit your sound, or **right-click** it to switch between saved sounds.
+
+### Keyboard shortcuts
+
+| While picking | |
+|---|---|
+| <kbd>←</kbd> <kbd>→</kbd> | Keep the left or right side |
+| <kbd>↓</kbd> | No difference |
+| <kbd>Space</kbd> | Hear the other side |
+| <kbd>Delete</kbd> | Go back |
+
+| With a finished sound | |
+|---|---|
+| Hold <kbd>Space</kbd> | Hear the original, without EQ |
+| <kbd>Delete</kbd> | Undo the last change |
+| <kbd>Esc</kbd> | Close the window |
+
+You can also hover over a side while picking to keep listening to it.
 
 ## How it works
 
-| File | |
+Earshot captures system audio with a Core Audio process tap, filters it, and plays it on the same output. The EQ is four adjustable filters, one for each thing you pick, and up to three fixed ones that correct the rest of the headphone's response.
+
+Measurements are only compared with targets made for the same kind of measuring rig. No official Harman target exists for Brüel & Kjær 5128 measurements, so for those the app says "Harman style".
+
+There is deliberately no equal-loudness (Fletcher-Munson) compensation. It needs the real level at your ears, and macOS cannot see an amplifier's volume knob.
+
+<details>
+<summary><strong>Find your way around the code</strong></summary>
+
+<br>
+
+| File | What it does |
 |---|---|
-| `src/AudioEngine.swift`, `src/dsp.c` | Captures system audio with a Core Audio process tap, filters it, plays it on the same output |
-| `src/Player.swift` | Resumes your music when nothing is playing |
-| `src/fit.c` | Fits four adjustable filters and up to three fixed ones from a measurement to a target |
+| `src/AudioEngine.swift`, `src/dsp.c` | Capture system audio, filter it and play it back |
+| `src/fit.c` | Fits the filters from a measurement to a target |
 | `src/EQ.swift` | A tuning, loudness matching and the eight picks |
-| `src/Library.swift`, `data/` | 4,851 headphones and the targets that suit each measuring rig |
+| `src/Library.swift`, `data/` | The headphones, and the targets that suit each measuring rig |
 | `src/Profiles.swift`, `src/Tuner.swift` | Saved sounds, outputs and app state |
+| `src/Views.swift` | The interface |
+| `src/Player.swift` | Resumes your music when nothing is playing |
 | `tools/make_data.py` | Rebuilds `data/` from AutoEq |
 
-Measurements are only compared with targets made for the same kind of rig. On Brüel & Kjær 5128 measurements no official Harman target exists, so the app says "Harman style".
+`./build.sh test` runs the sound checks before building the app.
 
-There is no equal-loudness (Fletcher-Munson) compensation on purpose: it needs the real level at your ears, and macOS cannot see an amplifier's volume knob.
+</details>
 
-## Licence
+## Credits and licence
 
-The code is under the [MIT licence](LICENSE). The headphone data in `data/` comes from other people: see [CREDITS.md](CREDITS.md).
+The measurements and target curves come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen, which collects them from oratory1990, Innerfidelity, Super Review, Rtings and many others. [CREDITS.md](CREDITS.md) lists them all.
+
+Earshot's code is under the [MIT licence](LICENSE). That licence does not cover the headphone data in `data/`, which remains the work of the people who measured it.
