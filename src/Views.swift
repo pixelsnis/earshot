@@ -179,7 +179,7 @@ struct ReadyView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack { Title(title); Spacer(); IconButton(symbol: "chevron.left", label: "Back") { tuner.back() }.padding(.trailing, -6) }.frame(height: 28).inset()
             Group {
-                if state == .waiting, tuner.shelf.profiles.isEmpty { Text("macOS will ask to share your Mac’s audio. Nothing is recorded or sent.") }
+                if state == .waiting, tuner.shelf.profiles.isEmpty { Text("macOS will ask to share audio. Nothing is recorded or sent.") }
                 else { OutputLine(engine: engine, before: "\(tuner.draft?.headphone ?? "") on ") }
             }
             .font(.system(size: 13)).foregroundStyle(quiet).lineLimit(1).padding(.top, 6).inset()
