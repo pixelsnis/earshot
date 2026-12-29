@@ -22,7 +22,10 @@ It starts from a published measurement of your headphones, already corrected tow
 
 <div align="center">
 
-<img src="docs/screenshots.png" width="800" alt="Three Earshot windows: searching for the Sennheiser HD 6XX, comparing two bass levels, and the finished EQ with its graph, sliders and filter values">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots.png">
+  <img src="docs/preview.webp" width="800" alt="Earshot in the menu bar: searching for the Sennheiser HD 6XX, comparing two bass levels, picking warmth, vocals and treble, and the finished EQ with its graph and sliders">
+</picture>
 
 </div>
 
@@ -107,6 +110,7 @@ There is deliberately no equal-loudness (Fletcher-Munson) compensation. It needs
 | `EarshotTests` | The sound checks |
 | `Config` | Compiler settings that need explaining |
 | `tools/make_data.py` | Rebuilds the headphone data from AutoEq |
+| `tools/preview` | The scene behind the animation above. `record.sh` records it again |
 
 `EarshotCore` has no interface code, so the tests build it without starting the app.
 
