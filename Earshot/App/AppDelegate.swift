@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let args = CommandLine.arguments
     private var demo: Bool { args.contains("--demo") || args.contains("--shots") || args.contains("--clicks") || args.contains("--hint") }
     var engine: AudioEngine!, tuner: Tuner!
@@ -19,6 +19,11 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         let id = Bundle.main.bundleIdentifier ?? "earshot", testing = demo || args.contains("--e2e") || args.contains("--selftest")
         if !testing, let other = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: { $0 != .current }) { other.activate(); exit(0) }
+        if !testing {
+            // A copy from before the app ID changed would add its EQ on top of this one.
+            NSRunningApplication.runningApplications(withBundleIdentifier: PreviousAppID.id).forEach { $0.terminate() }
+            PreviousAppID.bringSounds(to: .standard)
+        }
         engine = AudioEngine(demo: demo)
         if let path = value("--log"), let f = fopen(path, "a") {
             engine.log = { fputs("\(Date().formatted(.iso8601)) \($0)\n", f); fflush(f) }
@@ -33,7 +38,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         let library: Library
         do { library = try Library(Bundle.main.resourceURL!) } catch { NSAlert(error: error).runModal(); exit(1) }
-        tuner = Tuner(engine: engine, library: library, store: demo ? nil : args.contains("--e2e") ? UserDefaults(suiteName: "local.earshot.test") : .standard)
+        tuner = Tuner(engine: engine, library: library, store: demo ? nil : args.contains("--e2e") ? UserDefaults(suiteName: "com.aneeshhegde.earshot.test") : .standard)
         tuner.close = { [popover] in popover.performClose(nil) }
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -131,6 +136,3 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if popover.behavior != b { popover.behavior = b }
     }
 }
-
-let app = NSApplication.shared, delegate = App()
-app.delegate = delegate; app.setActivationPolicy(.accessory); app.run()

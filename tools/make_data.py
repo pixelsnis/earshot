@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds data/ from a clone of https://github.com/jaakkopasanen/AutoEq (MIT).
+"""Builds EarshotCore/Headphones/Data/ from a clone of https://github.com/jaakkopasanen/AutoEq (MIT).
 
     git clone https://github.com/jaakkopasanen/AutoEq && tools/make_data.py AutoEq
 
@@ -8,7 +8,7 @@ Reads from Git, not the working tree: the repository has both "Rtings" and "rtin
 import csv, io, json, math, re, struct, subprocess, sys, tarfile
 from pathlib import Path
 
-repo, out = sys.argv[1], Path(__file__).resolve().parent.parent / "data"
+repo, out = sys.argv[1], Path(__file__).resolve().parent.parent / "EarshotCore/Headphones/Data"
 FREQS = [20 * 1000 ** (i / 120) for i in range(121)]
 
 # Measurements only compare with targets made for the same kind of measuring rig. Which source uses which rig,

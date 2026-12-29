@@ -1,0 +1,12 @@
+// Compiler settings with a reason behind them. They live here because Xcode drops comments from the project file.
+// Everyday settings such as the version, app ID and team are in the project: select the Earshot target in Xcode.
+
+// No Swift optimiser, in Release too: Swift 6.4 miscompiled struct copies here and crashed.
+// The audio path is C, so nothing audible slows down.
+SWIFT_OPTIMIZATION_LEVEL = -Onone
+
+// C stays optimised in Debug as well. It runs inside the audio callback and fits thousands of filters in the tests.
+GCC_OPTIMIZATION_LEVEL = 2
+
+WARNING_CFLAGS = -Wall -Wno-nullability-completeness
+OTHER_SWIFT_FLAGS = $(inherited) -Xcc -Wno-nullability-completeness
