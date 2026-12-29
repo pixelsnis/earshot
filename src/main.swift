@@ -119,7 +119,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let size = RootView.size(tuner)
         if popover.contentSize != size { popover.contentSize = size }
         // While setting up you click into your music app and answer macOS, so stay open. Otherwise close like any menu.
-        let b: NSPopover.Behavior = tuner.screen == .home && tuner.profile != nil ? .transient : .applicationDefined
+        let b: NSPopover.Behavior = tuner.screen == .home ? .transient : .applicationDefined
         if popover.behavior != b { popover.behavior = b }
     }
 }
