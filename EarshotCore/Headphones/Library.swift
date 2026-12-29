@@ -4,6 +4,7 @@ struct Target: Codable, Equatable { let name: String, note: String, curve: [Doub
 
 struct Headphone: Identifiable, Equatable {
     let id: Int, name: String, source: String, rig: String
+    var byEar = false       // the measurement is too far from any target to start from: bone conduction, for one
 }
 
 /// Thousands of measured headphones and the targets that suit each measuring rig. Built from AutoEq by tools/make_data.py; works offline.
@@ -14,7 +15,8 @@ final class Library {
 
     init(_ folder: URL) throws {
         let index = try JSONDecoder().decode(Index.self, from: Data(contentsOf: folder.appendingPathComponent("headphones.json")))
-        headphones = index.models.enumerated().map { Headphone(id: $0, name: $1[0], source: $1[1], rig: $1[2]) }
+        let byEar = Set(try JSONDecoder().decode([[String]].self, from: Data(contentsOf: folder.appendingPathComponent("by-ear.json"))))
+        headphones = index.models.enumerated().map { Headphone(id: $0, name: $1[0], source: $1[1], rig: $1[2], byEar: byEar.contains([$1[0], $1[1]])) }
         curves = try Data(contentsOf: folder.appendingPathComponent("curves.bin"))
         rigs = try JSONDecoder().decode([String: [Target]].self, from: Data(contentsOf: folder.appendingPathComponent("targets.json")))
         guard curves.count == headphones.count * Tuning.freqs.count * 2 else { throw CocoaError(.fileReadCorruptFile) }
@@ -30,7 +32,13 @@ final class Library {
     func targets(_ rig: String?) -> [Target] { rig.flatMap { rigs[$0] } ?? [] }
 
     func tuning(_ h: Headphone) -> Tuning {
-        Tuning(headphone: h.name, source: h.source, rig: h.rig, stock: stock(h), target: targets(h.rig)[0])
+        h.byEar ? Tuning(headphone: h.name) : Tuning(headphone: h.name, source: h.source, rig: h.rig, stock: stock(h), target: targets(h.rig)[0])
+    }
+    /// A starting point for tuning again. Sounds from Earshot 1.0 move to today's filters here, and only here.
+    func renewed(_ t: Tuning) -> Tuning {
+        if t.version == Tuning.current { return t }
+        if headphones.contains(where: { $0.byEar && $0.name == t.headphone && $0.source == t.source }) { return Tuning(headphone: t.headphone) }
+        return t.target.flatMap { retarget(t, to: $0) } ?? Tuning(headphone: t.headphone)
     }
     /// The same headphone aimed at another target. Uses the curve saved in the tuning, not the library's current one.
     func retarget(_ t: Tuning, to name: String) -> Tuning? {

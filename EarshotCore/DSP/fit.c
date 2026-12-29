@@ -12,10 +12,14 @@ static void coefficients(const FitFilter *f, double fs, double k[5]) {
     double A = pow(10, f->gain / 40), w = 2 * M_PI * fmin(f->freq, fs * 0.45) / fs, c = cos(w), al = sin(w) / (2 * f->q), b[3], a[3];
     if (f->kind == 0) {
         b[0] = 1 + al * A; b[1] = -2 * c; b[2] = 1 - al * A; a[0] = 1 + al / A; a[1] = -2 * c; a[2] = 1 - al / A;
+    } else if (f->kind == 3) {
+        b[0] = b[2] = (1 + c) / 2; b[1] = -(1 + c); a[0] = 1 + al; a[1] = -2 * c; a[2] = 1 - al;
     } else {
         double s = 2 * sqrt(A) * al;
+        if (f->kind == 2) c = -c;                           // a high shelf is a low shelf mirrored around a quarter of the sample rate
         b[0] = A * (A + 1 - (A - 1) * c + s); b[1] = 2 * A * (A - 1 - (A + 1) * c); b[2] = A * (A + 1 - (A - 1) * c - s);
         a[0] = A + 1 + (A - 1) * c + s; a[1] = -2 * (A - 1 + (A + 1) * c); a[2] = A + 1 + (A - 1) * c - s;
+        if (f->kind == 2) { b[1] = -b[1]; a[1] = -a[1]; }
     }
     k[0] = b[0] / a[0]; k[1] = b[1] / a[0]; k[2] = b[2] / a[0]; k[3] = a[1] / a[0]; k[4] = a[2] / a[0];
 }
@@ -92,7 +96,9 @@ int fit_tuning(const double *x, const double *diff, int n, FitFilter *f, const d
         // Treble detail differs from ear to ear, so it is smoothed and counts less. Open headphones cannot make deep bass, so chasing it only costs headroom.
         double half = x[i] < 3000 ? 0.08 : 0.08 + 0.25 * fmin(1, log2(x[i] / 3000) / 1.4), sum = 0; int c = 0;
         for (int j = 0; j < n; j++) if (fabs(log2(x[j] / x[i])) <= half) { sum += diff[j]; c++; }
-        t.want[i] = fmin(fmax(sum / c, -12), 8);
+        // Two labs measuring the same headphone disagree by 2 dB or more up there, and too much treble hurts, so boosts stay small.
+        double most = x[i] < 4000 ? 8 : 8 - 6 * fmin(1, log2(x[i] / 4000) / log2(6500.0 / 4000));
+        t.want[i] = fmin(fmax(sum / c, -12), most);
         t.w[i] = x[i] < 30 ? 0.1 : x[i] < 45 ? 0.45 : x[i] < 6500 ? 1 : fmax(0.05, 1 - log2(x[i] / 6500));
     }
     double r[MAXN];

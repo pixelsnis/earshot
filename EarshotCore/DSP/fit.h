@@ -1,5 +1,5 @@
 #pragma once
-// One filter: kind 0 = peak, 1 = low shelf (RBJ cookbook).
+// One filter: kind 0 = peak, 1 = low shelf, 2 = high shelf, 3 = high pass (RBJ cookbook).
 typedef struct { int kind; double freq, gain, q; } FitFilter;
 
 /// Adds the response of these filters, in dB, at n frequencies to out.

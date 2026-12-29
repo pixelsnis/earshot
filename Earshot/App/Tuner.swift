@@ -25,6 +25,7 @@ final class Tuner: ObservableObject {
     var close: () -> Void = {}
     private var retuning: UUID?                     // set while tuning an existing profile again
     private var output: OutputDevice?, draftLevel = 0.0
+    private var song: [Double]?                     // what was playing at the last switch between your picks and the target
     private var flip: Timer?, lastPick = Date.distantPast
     private var hinting: [Timer] = [], rest: NSPoint?
     var pointer: () -> NSPoint = { NSEvent.mouseLocation }
@@ -38,7 +39,7 @@ final class Tuner: ObservableObject {
         else if let d = store?.data(forKey: "profile"), let s = Shelf.migrate(d, library) { shelf = s; save() }
         engine.wanted = { [weak self] in self?.wants($0) ?? false }
         engine.onSampleRate = { [weak self] in self?.apply() }
-        engine.onDevice = { [weak self] in self?.edits = []; self?.original = false; self?.renaming = false; self?.apply() }
+        engine.onDevice = { [weak self] in self?.edits = []; self?.original = false; self?.song = nil; self?.renaming = false; self?.apply() }
         apply()
     }
 
@@ -49,14 +50,14 @@ final class Tuner: ObservableObject {
         if listening { return !d.isSpeaker }
         return !paused && shelf.profile(on: d.uid) != nil
     }
-    var axis: Axis { Axis.all[session?.round.axis ?? 0] }
+    var axis: Axis { Axis.all[session?.axis ?? 0] }
     private var guesses: [Headphone] { engine.device.map { library.guess(device: $0.name) } ?? [] }
 
     // MARK: Setup
     func find() { retuning = nil; draft = nil; query = ""; results = guesses; choice = 0; original = false; screen = .search; apply() }
     func choose(_ h: Headphone) { prepare(library.tuning(h)) }
     func chooseUnlisted() { prepare(Tuning(headphone: query.trimmingCharacters(in: .whitespaces).isEmpty ? "My headphones" : query.trimmingCharacters(in: .whitespaces))) }
-    func tuneAgain() { if let p = profile { original = false; prepare(p.target); retuning = p.id } }
+    func tuneAgain() { if let p = profile { original = false; prepare(library.renewed(p.target)); retuning = p.id } }
     private func prepare(_ t: Tuning) { draft = t; draftLevel = t.sessionLevel(); screen = .ready; apply() }
     func aim(_ target: String) { if let t = draft.flatMap({ library.retarget($0, to: target) }) { draft = t; draftLevel = t.sessionLevel(); apply() } }
     /// The ready screen's one button: Play until there is music, then Start.
@@ -67,7 +68,7 @@ final class Tuner: ObservableObject {
     func start() {
         guard screen == .ready, engine.phase == .live, let t = draft else { return }
         output = engine.device; lastPick = Date()
-        session = Session(t); side = 0; hovering = nil; screen = .pick
+        session = Session(t, song: meter.song); side = 0; hovering = nil; screen = .pick
         rest = pointer(); showHint(); apply()
     }
     func cancel() { endHint(); flip?.invalidate(); draft = nil; session = nil; retuning = nil; screen = .home; apply() }
@@ -84,7 +85,7 @@ final class Tuner: ObservableObject {
     func pick(_ s: Int?) {
         guard screen == .pick, engine.phase == .live, Date().timeIntervalSince(lastPick) > pickGap else { return }  // ignore double clicks
         lastPick = Date(); endHint(); rest = nil
-        session!.pick(s); side = 0; hovering = nil
+        session!.pick(s, song: meter.song); side = 0; hovering = nil
         if session!.finished { finish() } else { scheduleFlip(); apply() }
     }
     func undo() { if screen == .pick, session?.canUndo == true { session!.undo(); side = 0; scheduleFlip(); apply() } }
@@ -93,10 +94,10 @@ final class Tuner: ObservableObject {
         guard let s = session, let d = output else { return }
         if let i = shelf.profiles.firstIndex(where: { $0.id == retuning }) {
             let name = shelf.profiles[i].name
-            shelf.profiles[i] = Profile(name: name, picked: Sound(tuning: s.tuning, gains: s.values)); shelf.profiles[i].id = retuning!
+            shelf.profiles[i] = Profile(name: name, picked: Sound(tuning: s.tuning, gains: s.values), level: s.finalLevel); shelf.profiles[i].id = retuning!
             shelf.assigned[d.uid] = shelf.profiles[i].id
         } else {
-            let p = Profile(name: unused(s.tuning.headphone), picked: Sound(tuning: s.tuning, gains: s.values))
+            let p = Profile(name: unused(s.tuning.headphone), picked: Sound(tuning: s.tuning, gains: s.values), level: s.finalLevel)
             shelf.profiles.append(p); shelf.assigned[d.uid] = p.id
         }
         edits = []; paused = false; save(); cancel()
@@ -184,6 +185,7 @@ final class Tuner: ObservableObject {
     /// Pressing your own side again drops the slider changes.
     func hearMine() {
         guard let p = profile else { return }
+        song = meter.song
         if p.onTarget { change { $0.onTarget = false } } else if p.edited { beginEdit(); change { $0.mine = $0.picked } } else { return }
         save(); apply()
     }
@@ -194,22 +196,20 @@ final class Tuner: ObservableObject {
         if let name, name != t.target {
             if name == p.picked.tuning.target { t = p.picked.tuning } else if let new = library.retarget(p.picked.tuning, to: name) { t = new } else { return }
         }
-        change { $0.target = t; $0.onTarget = true }; save(); apply()
+        song = meter.song
+        change { $0.aim(at: t) }; save(); apply()
     }
     func save() { if let d = try? JSONEncoder().encode(shelf) { store?.set(d, forKey: "shelf") } }
 
     private func apply() {
         var filters: [Filter] = [], trim = 0.0
         if listening, screen == .pick, let s = session {
-            let g = s.option(side); filters = s.tuning.filters(g); trim = s.trim(g)
+            let g = s.option(side); filters = s.tuning.filters(g); trim = s.trim(side)
         } else if listening {
             trim = draftLevel
         } else if let p = profile {
-            // Only as much headroom as this sound needs. The target and "original" are kept from playing louder than yours, so the comparison is fair.
-            let s = p.playing, mine = p.mine.loudness - p.mine.peak
-            trim = original ? min(0, s.loudness - s.peak) : -s.peak
-            if p.onTarget { trim = min(trim, original ? mine : mine - s.loudness) }
-            if !original { filters = s.filters }
+            trim = p.trim(original: original, song: song)
+            if !original { filters = p.playing.filters }
         }
         var e = Tuning.params(filters, trim: trim, fs: engine.sampleRate)
         eng_set(engine.dsp, &e)

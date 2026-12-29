@@ -28,7 +28,7 @@ struct Curve: View {
                 if let stock { Line(stock).stroke(Color(white: 0.5), style: StrokeStyle(lineWidth: 2, lineJoin: .round)) }
                 if profile.onTarget { Line(profile.mine.tuning.heard(profile.mine.filters)).stroke(Self.colors, style: StrokeStyle(lineWidth: 2, lineJoin: .round)).opacity(0.4).transition(.opacity) }
                 Line(s.tuning.heard(original ? [] : s.filters)).stroke(Self.colors, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                if let r = profile.target.reference { Line(r).stroke(.white, style: Self.dotted) }
+                if let r = profile.target.reference { Line(r).stroke(Self.fading, style: Self.dotted) }
             }
             .padding(.bottom, Self.labels)
             .overlay {
@@ -43,6 +43,8 @@ struct Curve: View {
         .animation(still ? nil : .smooth(duration: 0.5), value: "\(profile.onTarget) \(name) \(profile.edited)")     // glides between sounds, follows sliders directly
     }
     private static let dotted = StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0.5, 4.5])
+    /// Measurements of the same headphone disagree in the high treble, so the target gives way there.
+    private static let fading = LinearGradient(stops: [.init(color: .white, location: x(5000)), .init(color: .clear, location: x(14000))], startPoint: .leading, endPoint: .trailing)
     private static let colors = AnyShapeStyle(LinearGradient(stops: Axis.all.enumerated().map { .init(color: accents[$0], location: x($1.freq)) }, startPoint: .leading, endPoint: .trailing))
     private func key(_ name: String, _ style: StrokeStyle, _ color: AnyShapeStyle) -> some View {
         HStack(spacing: 6) {

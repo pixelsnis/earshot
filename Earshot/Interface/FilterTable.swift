@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The exact numbers, the same ones the export writes.
+/// The exact numbers. The export writes the same ones, except for the high pass.
 struct Settings: View {
     let filters: [Filter], preamp: Double
+    private static let names: [Filter.Kind: String] = [.peak: "Peak", .lowShelf: "Low shelf", .highShelf: "High shelf", .highPass: "High pass"]
     /// Room for the longer of the two lists, so nothing jumps when switching between them.
     static func rows(_ p: Profile) -> Int { max(p.mine.filters.count, p.aimed.filters.count) + 1 }
 
@@ -10,7 +11,7 @@ struct Settings: View {
         Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 6) {
             ForEach(filters.indices, id: \.self) { i in
                 let f = filters[i]
-                row(f.kind == .peak ? "Peak" : "Low shelf", String(format: "%.0f Hz", f.freq), String(format: "%+.1f dB", f.gain), String(format: "Q %.2f", f.q),
+                row(Self.names[f.kind]!, String(format: "%.0f Hz", f.freq), f.kind == .highPass ? "" : String(format: "%+.1f dB", f.gain), String(format: "Q %.2f", f.q),
                     i < accents.count ? accents[i] : quiet)
             }
             row("Preamp", "", String(format: "%+.1f dB", preamp), "", .white)

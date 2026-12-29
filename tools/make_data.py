@@ -4,6 +4,8 @@
     git clone https://github.com/jaakkopasanen/AutoEq && tools/make_data.py AutoEq
 
 Reads from Git, not the working tree: the repository has both "Rtings" and "rtings", which collide on a Mac disk.
+
+by-ear.json is not written here. After a rebuild the tests say which headphones it should list.
 """
 import csv, io, json, math, re, struct, subprocess, sys, tarfile
 from pathlib import Path

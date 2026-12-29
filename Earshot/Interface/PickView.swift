@@ -5,30 +5,39 @@ struct PickView: View {
     @ObservedObject var engine: AudioEngine
     let session: Session
     @Environment(\.accessibilityReduceMotion) private var still
-    private var color: Color { accents[session.round.axis] }
+    private var color: Color { accents[session.axis] }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Text(engine.hearing ? tuner.axis.name : "Play your music").font(.system(size: 20, weight: .semibold)).foregroundStyle(color)
                 Spacer()
-                HStack(spacing: 4) {
-                    ForEach(0..<session.queue.count, id: \.self) { i in
-                        Capsule().fill(i < session.index ? color : i == session.index ? .white : Color(white: 0.25)).frame(width: 5, height: 14)
-                    }
-                }
-                .accessibilityElement().accessibilityLabel("Pick \(session.index + 1) of \(session.queue.count)")
+                Progress(fill: session.fill, current: session.axis)
                 IconButton(symbol: "arrow.uturn.backward", label: "Back") { tuner.back() }.padding(.trailing, -6)
             }
             .frame(height: 28).inset()
             Spacer(minLength: 0)
             HStack(alignment: .bottom, spacing: 10) {
                 option(0)
-                Button { tuner.pick(nil) } label: { BoxLabel(title: "Same", color: .white, filled: false).frame(width: 76) }
-                    .buttonStyle(Press()).help("Can\u{2019}t hear a difference (\u{2193})")
+                Button { tuner.pick(nil) } label: { BoxLabel(title: "Either", color: .white, filled: false).frame(width: 76) }
+                    .buttonStyle(Press()).help("Both are fine (\u{2193})")
                 option(1)
             }
             .overlay(alignment: .topLeading) { cursor }
+        }
+    }
+    /// One bar for each part of the sound, in its colour. How many picks a part takes depends on the answers, so there is nothing to count.
+    private struct Progress: View {
+        let fill: [Double], current: Int
+        var body: some View {
+            HStack(spacing: 4) {
+                ForEach(fill.indices, id: \.self) { i in
+                    Capsule().fill(accents[i].opacity(i == current ? 0.4 : 0.2)).frame(width: 30, height: 6)
+                        .overlay(alignment: .leading) { Rectangle().fill(accents[i]).frame(width: 30 * fill[i]) }
+                        .clipShape(Capsule())
+                }
+            }
+            .accessibilityElement().accessibilityLabel("Part \(current + 1) of \(fill.count)").accessibilityValue("\(Int((fill[current] * 100).rounded())) percent")
         }
     }
     /// Shows how to compare, by doing it.
