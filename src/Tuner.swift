@@ -25,6 +25,8 @@ final class Tuner: ObservableObject {
     private var retuning: UUID?                     // set while tuning an existing profile again
     private var output: OutputDevice?, draftLevel = 0.0
     private var flip: Timer?, lastPick = Date.distantPast
+    private var rest: NSPoint?
+    var pointer: () -> NSPoint = { NSEvent.mouseLocation }
     private let store: UserDefaults?
     static let listen: TimeInterval = 3
     var pickGap: TimeInterval = 0.35
@@ -60,7 +62,7 @@ final class Tuner: ObservableObject {
         guard screen == .ready, engine.phase == .live, let t = draft else { return }
         output = engine.device; lastPick = Date()
         session = Session(t); side = 0; hovering = nil; screen = .pick
-        scheduleFlip(); apply()
+        rest = pointer(); scheduleFlip(); apply()
     }
     func cancel() { flip?.invalidate(); draft = nil; session = nil; retuning = nil; screen = .home; apply() }
     func back() {
@@ -75,7 +77,7 @@ final class Tuner: ObservableObject {
     // MARK: Picks
     func pick(_ s: Int?) {
         guard screen == .pick, engine.phase == .live, Date().timeIntervalSince(lastPick) > pickGap else { return }  // ignore double clicks
-        lastPick = Date()
+        lastPick = Date(); rest = nil
         session!.pick(s); side = 0; hovering = nil
         if session!.finished { finish() } else { scheduleFlip(); apply() }
     }
@@ -124,8 +126,15 @@ final class Tuner: ObservableObject {
         RunLoop.main.add(t, forMode: .common); flip = t
     }
     func flipNow() { play(1 - side); scheduleFlip() }
+    /// Called for every movement over a side.
     func hover(_ s: Int, _ inside: Bool) {
-        if inside { hovering = s; play(s) } else if hovering == s { hovering = nil }
+        if inside {
+            // Start sits where the left side appears, so a mouse that has not moved since is not choosing anything.
+            if let r = rest, hypot(pointer().x - r.x, pointer().y - r.y) < 4 { return }
+            rest = nil
+            guard hovering != s else { return }
+            hovering = s; play(s)
+        } else if hovering == s { hovering = nil } else { return }
         scheduleFlip()
     }
     private func play(_ s: Int) { if side != s { side = s; apply() } }

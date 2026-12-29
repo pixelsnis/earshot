@@ -257,7 +257,7 @@ struct PickView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(Press())
-        .onHover { tuner.hover(s, $0) }
+        .onContinuousHover { if case .active = $0 { tuner.hover(s, true) } else { tuner.hover(s, false) } }
         .animation(.easeOut(duration: 0.18), value: playing)
         .accessibilityLabel(s == 0 ? "Keep left sound" : "Keep right sound").accessibilityValue(playing ? "Playing" : "")
     }
