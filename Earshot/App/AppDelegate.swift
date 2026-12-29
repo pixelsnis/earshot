@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let args = CommandLine.arguments
     private var demo: Bool { args.contains("--demo") || args.contains("--shots") || args.contains("--clicks") || args.contains("--hint") }
     var engine: AudioEngine!, tuner: Tuner!
@@ -131,6 +131,3 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if popover.behavior != b { popover.behavior = b }
     }
 }
-
-let app = NSApplication.shared, delegate = App()
-app.delegate = delegate; app.setActivationPolicy(.accessory); app.run()

@@ -95,23 +95,31 @@ There is deliberately no equal-loudness (Fletcher-Munson) compensation. It needs
 
 <br>
 
-| File | What it does |
+| Folder | What it holds |
 |---|---|
-| `src/AudioEngine.swift`, `src/dsp.c` | Capture system audio, filter it and play it back |
-| `src/fit.c` | Fits the filters from a measurement to a target |
-| `src/EQ.swift` | A tuning, loudness matching and the eight picks |
-| `src/Library.swift`, `data/` | The headphones, and the targets that suit each measuring rig |
-| `src/Profiles.swift`, `src/Tuner.swift` | Saved sounds, outputs and app state |
-| `src/Views.swift` | The interface |
-| `src/Player.swift` | Resumes your music when nothing is playing |
-| `tools/make_data.py` | Rebuilds `data/` from AutoEq |
+| `Earshot/App` | Launch, the menu bar icon and app state |
+| `Earshot/Audio` | Captures system audio and plays it back, resumes your music, and measures the level for the moving bars |
+| `Earshot/Interface` | The SwiftUI views |
+| `EarshotCore/DSP` | The C code: the live filter, and the fit from a measurement to a target |
+| `EarshotCore/EQ` | Filters, tunings, loudness matching and the eight picks |
+| `EarshotCore/Headphones` | The headphone library, its data, and the targets that suit each measuring rig |
+| `EarshotCore/Sounds` | Saved sounds and which output uses each one |
+| `EarshotTests` | The sound checks |
+| `Config` | Compiler settings that need explaining |
+| `tools/make_data.py` | Rebuilds the headphone data from AutoEq |
 
-`./build.sh test` runs the sound checks before building the app.
+`EarshotCore` has no interface code, so the tests build it without starting the app.
 
 </details>
+
+### Working in Xcode
+
+Open `Earshot.xcodeproj`. New files in these folders join the project by themselves. Press <kbd>⌘R</kbd> to run and <kbd>⌘U</kbd> for the sound checks, or run `./build.sh test` from Terminal.
+
+It builds without a developer account. To sign with yours, select the **Earshot** target, open **Signing & Capabilities** and choose your team. macOS then remembers the audio permission between builds.
 
 ## Credits and licence
 
 The measurements and target curves come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen, which collects them from oratory1990, Innerfidelity, Super Review, Rtings and many others. [CREDITS.md](CREDITS.md) lists them all.
 
-Earshot's code is under the [MIT licence](LICENSE). That licence does not cover the headphone data in `data/`, which remains the work of the people who measured it.
+Earshot's code is under the [MIT licence](LICENSE). That licence does not cover the headphone data in `EarshotCore/Headphones/Data`, which remains the work of the people who measured it.

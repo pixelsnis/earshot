@@ -1,7 +1,7 @@
 import AppKit
 
 /// Scripted runs used while building: "--shots DIR [--events]" on synthetic audio, "--e2e DIR" on real audio with throwaway settings.
-extension App {
+extension AppDelegate {
     private var view: NSView { popover.contentViewController!.view }
     private func snap(_ path: String) {
         let v = view, r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
