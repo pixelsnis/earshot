@@ -37,6 +37,8 @@ final class AudioEngine: ObservableObject {
     @Published private(set) var devices: [OutputDevice] = []
     @Published private(set) var hearsNothing = false      // something plays, but only silence arrives
     @Published private(set) var eqMacRunning = false
+    @Published private(set) var silent = false            // connected, but the music has stopped
+    var hearing: Bool { phase == .live && !silent }
 
     /// Set by the app: should the EQ be active on this output right now?
     var wanted: (OutputDevice) -> Bool = { _ in false }
@@ -121,6 +123,8 @@ final class AudioEngine: ObservableObject {
             guard let target, target.uid == r.uid, read(target.id, kAudioDevicePropertyNominalSampleRate, r.rate) == r.rate else { stop(); return }
             let peak = eng_take_peak(dsp), now = Date()
             if peak > 1e-5 { lastSound = now }
+            let quiet = now.timeIntervalSince(lastSound) > 2       // longer than the gap between songs
+            if quiet != silent { silent = quiet }
             switch phase {
             case .probing:
                 log("probe peak \(peak)")
@@ -148,7 +152,7 @@ final class AudioEngine: ObservableObject {
     }
 
     private func opened(_ r: Running?, _ note: String, live: Bool) {
-        busy = false; running = r; phaseStart = Date(); lastSound = Date()
+        busy = false; running = r; phaseStart = Date(); lastSound = Date(); silent = false
         phase = r == nil ? .idle : live ? .live : .probing
         log(note)
         guard let r else { hearsNothing = true; retryAt = Date().addingTimeInterval(2); return }

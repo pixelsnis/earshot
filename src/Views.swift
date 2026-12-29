@@ -162,7 +162,7 @@ struct ReadyView: View {
     private enum State { case speakers, blocked, waiting, ready }
     private var state: State {
         if engine.device?.isSpeaker ?? true { return .speakers }
-        if engine.phase == .live { return .ready }
+        if engine.hearing { return .ready }
         return engine.hearsNothing ? .blocked : .waiting
     }
     private var title: String {
@@ -228,7 +228,7 @@ struct PickView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text(engine.phase == .live ? tuner.axis.name : "Play your music").font(.system(size: 20, weight: .semibold)).foregroundStyle(color)
+                Text(engine.hearing ? tuner.axis.name : "Play your music").font(.system(size: 20, weight: .semibold)).foregroundStyle(color)
                 Spacer()
                 HStack(spacing: 4) {
                     ForEach(0..<session.queue.count, id: \.self) { i in
