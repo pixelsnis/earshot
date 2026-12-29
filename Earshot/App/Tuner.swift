@@ -13,13 +13,15 @@ final class Tuner: ObservableObject {
     @Published private(set) var hovering: Int?
     @Published private(set) var hint: Hint?         // where the demonstration cursor is
     @Published private(set) var original = false    // comparing against the untouched headphones
+    @Published private(set) var fresh = false       // just picked: the graph and sliders start from the untouched headphones once
+    private(set) var forward = true                 // whether the pick on screen came from an answer or from going back
     @Published private(set) var edits: [Profile] = []   // earlier settings, for undo
     @Published var renaming = false
     @Published var query = "" { didSet { if query != oldValue { results = query.isEmpty ? guesses : library.search(query); choice = 0 } } }
     @Published private(set) var results: [Headphone] = []
     @Published var choice = 0
     @Published var paused = false { didSet { apply() } }
-    @Published var visible = false { didSet { if !visible { original = false; renaming = false; endHint() }; visible ? scheduleFlip() : flip?.invalidate(); meter.run(visible); apply() } }
+    @Published var visible = false { didSet { if !visible { original = false; renaming = false; fresh = false; endHint() }; visible ? scheduleFlip() : flip?.invalidate(); meter.run(visible); apply() } }
 
     let engine: AudioEngine, library: Library, meter: Meter
     var close: () -> Void = {}
@@ -68,7 +70,7 @@ final class Tuner: ObservableObject {
     func start() {
         guard screen == .ready, engine.phase == .live, let t = draft else { return }
         output = engine.device; lastPick = Date()
-        session = Session(t, song: meter.song); side = 0; hovering = nil; screen = .pick
+        session = Session(t, song: meter.song); forward = true; side = 0; hovering = nil; screen = .pick
         rest = pointer(); showHint(); apply()
     }
     func cancel() { endHint(); flip?.invalidate(); draft = nil; session = nil; retuning = nil; screen = .home; apply() }
@@ -85,10 +87,10 @@ final class Tuner: ObservableObject {
     func pick(_ s: Int?) {
         guard screen == .pick, engine.phase == .live, Date().timeIntervalSince(lastPick) > pickGap else { return }  // ignore double clicks
         lastPick = Date(); endHint(); rest = nil
-        session!.pick(s, song: meter.song); side = 0; hovering = nil
+        forward = true; session!.pick(s, song: meter.song); side = hovering ?? 0      // a side under the pointer keeps playing
         if session!.finished { finish() } else { scheduleFlip(); apply() }
     }
-    func undo() { if screen == .pick, session?.canUndo == true { session!.undo(); side = 0; scheduleFlip(); apply() } }
+    func undo() { if screen == .pick, session?.canUndo == true { forward = false; session!.undo(); side = hovering ?? 0; scheduleFlip(); apply() } }
     private func finish() {
         flip?.invalidate()
         guard let s = session, let d = output else { return }
@@ -100,8 +102,9 @@ final class Tuner: ObservableObject {
             let p = Profile(name: unused(s.tuning.headphone), picked: Sound(tuning: s.tuning, gains: s.values), level: s.finalLevel)
             shelf.profiles.append(p); shelf.assigned[d.uid] = p.id
         }
-        edits = []; paused = false; save(); cancel()
+        edits = []; paused = false; fresh = visible; save(); cancel()
     }
+    func revealed() { fresh = false }
     private func unused(_ name: String) -> String {
         let taken = Set(shelf.profiles.map(\.name))
         return taken.contains(name) ? (2...).lazy.map { "\(name) \($0)" }.first { !taken.contains($0) }! : name
@@ -112,7 +115,8 @@ final class Tuner: ObservableObject {
     func assign(_ id: UUID?) {
         guard let d = engine.device else { return }
         if id != nil { paused = false }     // choosing a sound means wanting to hear it
-        shelf.assigned[d.uid] = id; edits = []; original = false; renaming = false; save(); apply()
+        Motion.glide { shelf.assigned[d.uid] = id }
+        edits = []; original = false; renaming = false; save(); apply()
     }
     func rename(_ name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -171,7 +175,7 @@ final class Tuner: ObservableObject {
     func beginEdit() { if let p = profile, edits.last != p { edits.append(p) } }
     func undoEdit() {
         guard let old = edits.popLast() else { return }
-        change { let name = $0.name; $0 = old; $0.name = name }; save(); apply()
+        Motion.glide { change { let name = $0.name; $0 = old; $0.name = name } }; save(); apply()
     }
     func adjust(_ i: Int, to v: Double) {
         change {
@@ -186,7 +190,7 @@ final class Tuner: ObservableObject {
     func hearMine() {
         guard let p = profile else { return }
         song = meter.song
-        if p.onTarget { change { $0.onTarget = false } } else if p.edited { beginEdit(); change { $0.mine = $0.picked } } else { return }
+        if p.onTarget { Motion.glide { change { $0.onTarget = false } } } else if p.edited { beginEdit(); Motion.glide { change { $0.mine = $0.picked } } } else { return }
         save(); apply()
     }
     /// Play the target. A name picks another one first; choosing always means hearing.
@@ -197,7 +201,7 @@ final class Tuner: ObservableObject {
             if name == p.picked.tuning.target { t = p.picked.tuning } else if let new = library.retarget(p.picked.tuning, to: name) { t = new } else { return }
         }
         song = meter.song
-        change { $0.aim(at: t) }; save(); apply()
+        Motion.glide { change { $0.aim(at: t) } }; save(); apply()
     }
     func save() { if let d = try? JSONEncoder().encode(shelf) { store?.set(d, forKey: "shelf") } }
 

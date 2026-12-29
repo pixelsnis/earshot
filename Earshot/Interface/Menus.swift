@@ -27,7 +27,7 @@ struct AppMenu: View {
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundStyle(quiet).frame(width: 28, height: 28).contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).padding(.trailing, -6).accessibilityLabel("More")
+        .menuStyle(.button).buttonStyle(Press(glow: .icon)).menuIndicator(.hidden).padding(.trailing, -6).accessibilityLabel("More")
     }
 }
 
@@ -36,7 +36,7 @@ struct BoxMenu<Items: View>: View {
     @ViewBuilder let items: Items
     var body: some View {
         Menu { items } label: { BoxLabel(title: title, color: .white, filled: false) }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .menuStyle(.button).buttonStyle(Press(glow: .box)).menuIndicator(.hidden)
     }
 }
 
@@ -54,7 +54,7 @@ struct OutputLine: View {
             }
             .contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Change the Mac’s sound output").accessibilityLabel("Output: \(engine.device?.name ?? "none")")
+        .menuStyle(.button).buttonStyle(Press(glow: .text)).menuIndicator(.hidden).help("Change the Mac’s sound output").accessibilityLabel("Output: \(engine.device?.name ?? "none")")
     }
 }
 
