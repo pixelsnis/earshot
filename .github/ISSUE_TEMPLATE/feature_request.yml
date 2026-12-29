@@ -1,0 +1,20 @@
+name: Feature or design idea
+description: Suggest a feature, design change, or audio change
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Earshot stays a Mac-only app with no external dependencies and no network access. Larger changes are built by vetted contributors only — see [CONTRIBUTING.md](https://github.com/pixelsnis/earshot/blob/main/CONTRIBUTING.md#larger-changes).
+  - type: textarea
+    attributes:
+      label: The problem
+      description: What's missing or frustrating right now?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Your idea
+      description: Mock-ups and sketches are welcome. If any of this is AI-generated, note what and which model.
+    validations:
+      required: true

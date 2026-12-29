@@ -110,6 +110,10 @@ Open `Earshot.xcodeproj` to build (<kbd>⌘R</kbd>) or run tests (<kbd>⌘U</kbd
 
 </details>
 
+## Contributing
+
+Bug reports and small fixes are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you start on anything bigger.
+
 ## Credits and licence
 
 Measurements and targets come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen (collecting work from oratory1990, Innerfidelity, Super Review, Rtings, and others; full list in [CREDITS.md](CREDITS.md)).
