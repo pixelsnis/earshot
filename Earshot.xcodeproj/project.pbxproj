@@ -269,7 +269,7 @@
 				DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = Earshot/Info.plist;
 				MARKETING_VERSION = 2.4.1;
-				PRODUCT_BUNDLE_IDENTIFIER = local.earshot;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aneeshhegde.earshot;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
 			name = Debug;
@@ -284,7 +284,7 @@
 				DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = Earshot/Info.plist;
 				MARKETING_VERSION = 2.4.1;
-				PRODUCT_BUNDLE_IDENTIFIER = local.earshot;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aneeshhegde.earshot;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
 			name = Release;
@@ -295,7 +295,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = local.earshot.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aneeshhegde.earshot.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
 			name = Debug;
@@ -306,7 +306,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = local.earshot.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aneeshhegde.earshot.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
 			name = Release;

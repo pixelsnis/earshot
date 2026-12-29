@@ -101,6 +101,22 @@ final class SoundTests: XCTestCase {
         check(kept.profile(on: "Y") == nil && kept.profile(on: nil) == nil, "other outputs stay untouched")
     }
 
+    /// Sounds saved under the previous app ID come along once, and never replace newer ones.
+    func testSoundsFollowTheNewAppID() {
+        let old = "earshot.tests.old", new = "earshot.tests.new", before = UserDefaults(suiteName: old)!, now = UserDefaults(suiteName: new)!
+        defer { before.removePersistentDomain(forName: old); now.removePersistentDomain(forName: new) }
+        before.removePersistentDomain(forName: old); now.removePersistentDomain(forName: new)
+        PreviousAppID.bringSounds(to: now, from: old)
+        check(now.data(forKey: "shelf") == nil, "nothing saved before, nothing copied")
+        let mine = try! JSONEncoder().encode(Shelf(profiles: [Profile(name: "Mine", picked: Sound(tuning: hd, gains: hd.centers))], assigned: [:]))
+        before.set(mine, forKey: "shelf"); before.set(Data([1]), forKey: "profile")
+        PreviousAppID.bringSounds(to: now, from: old)
+        check(now.data(forKey: "shelf") == mine && now.data(forKey: "profile") == Data([1]), "saved sounds come along")
+        check(before.data(forKey: "shelf") == mine, "the old copy stays")
+        now.set(Data([2]), forKey: "shelf"); PreviousAppID.bringSounds(to: now, from: old)
+        check(now.data(forKey: "shelf") == Data([2]), "newer sounds are kept")
+    }
+
     /// Search finds the obvious headphone, and nothing for nonsense.
     func testSearch() {
         for (q, want) in [("6xx", "Sennheiser HD 6XX"), ("hd6xx", "Sennheiser HD 6XX"), ("HD 6XX", "Sennheiser HD 6XX"), ("xm5 wh", "Sony WH-1000XM5"), ("airpods max", "Apple AirPods Max"), ("hd 600", "Sennheiser HD 600")] {
