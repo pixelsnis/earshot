@@ -25,7 +25,7 @@ Headphone measurements and target curves come from [AutoEq](https://github.com/j
 - Ted's Squig Hoard: 7
 - Bakkwatan: 5
 
-The measurements remain the work of the people who made them. AutoEq's repository carries this licence:
+The measurements remain the work of the people who made them, and Earshot's MIT licence does not cover them. AutoEq's author [has said](https://github.com/jaakkopasanen/AutoEq/issues/790) that its licence, below, was meant for the code and not the data:
 
 > MIT License
 >
