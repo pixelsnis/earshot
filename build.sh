@@ -11,6 +11,7 @@ APP=Earshot.app
 rm -rf $APP && mkdir -p $APP/Contents/MacOS $APP/Contents/Resources
 swiftc $FLAGS src/*.swift build/dsp.o -o $APP/Contents/MacOS/Earshot
 cp Info.plist $APP/Contents/
+cp data/* $APP/Contents/Resources/
 if [[ ! -f build/Earshot.icns ]]; then
   mkdir -p build/Earshot.iconset && swiftc icon.swift -o build/icon && build/icon build/Earshot.iconset
   iconutil -c icns build/Earshot.iconset -o build/Earshot.icns
