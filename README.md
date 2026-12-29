@@ -19,7 +19,7 @@ Search for your headphones, play a song, and keep the side you like, up to eight
     ./build.sh          # Earshot.app, Apple silicon and Intel
     ./build.sh test     # also runs the sound checks
 
-Then move `Earshot.app` to Applications.
+Needs Xcode 26 or later, for the icon. Then move `Earshot.app` to Applications.
 
 ## How it works
 

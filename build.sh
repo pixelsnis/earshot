@@ -16,11 +16,9 @@ for arch in arm64 x86_64; do compile $arch build/Earshot-$arch src/*.swift; done
 lipo -create build/Earshot-arm64 build/Earshot-x86_64 -output $APP/Contents/MacOS/Earshot
 cp Info.plist $APP/Contents/
 cp data/* $APP/Contents/Resources/
-if [[ ! -f build/Earshot.icns ]]; then
-  mkdir -p build/Earshot.iconset && swiftc icon.swift -o build/icon && build/icon build/Earshot.iconset
-  iconutil -c icns build/Earshot.iconset -o build/Earshot.icns
-fi
-cp build/Earshot.icns $APP/Contents/Resources/
+# Assets.car carries every icon style for macOS 26 and later; the .icns beside it is for older versions.
+xcrun actool Earshot.icon --compile $APP/Contents/Resources --app-icon Earshot --platform macosx --target-device mac \
+  --minimum-deployment-target 15.0 --output-partial-info-plist build/icon.plist --errors --warnings > build/icon.log || { cat build/icon.log; exit 1; }
 # A stable identity keeps the audio permission across rebuilds. Falls back to ad-hoc signing.
 ID=$(security find-identity -v -p codesigning | awk '/Apple Development/{print $2; exit}')
 codesign --force --sign "${ID:--}" $APP
