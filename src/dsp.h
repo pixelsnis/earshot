@@ -1,6 +1,7 @@
 #pragma once
 #include <CoreAudio/CoreAudio.h>
 #include <stdbool.h>
+#include "fit.h"
 #define EQ_MAX 10
 
 typedef struct { int n; float gain; double c[EQ_MAX][5]; } EQParams; // c = b0 b1 b2 a1 a2, normalised
