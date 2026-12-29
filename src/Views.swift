@@ -526,6 +526,7 @@ struct TickSlider: View {
                     }
                 }
                 .contentShape(Rectangle().inset(by: -8))
+                .pointerStyle(.columnResize)
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { if !dragging { dragging = true; tuner.beginEdit() }; set(Double($0.location.x / g.size.width)) }
                     .onEnded { _ in dragging = false; tuner.save() })
