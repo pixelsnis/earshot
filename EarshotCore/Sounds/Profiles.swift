@@ -5,6 +5,7 @@ struct Sound: Codable, Equatable {
     var tuning: Tuning, gains: [Double]
     var filters: [Filter] { tuning.filters(gains) }
     var peak: Double { tuning.peak(gains) }
+    var preamp: Double { tuning.preamp(gains) }
     func matches(_ o: Sound) -> Bool { tuning == o.tuning && zip(gains, o.gains).allSatisfy { abs($0 - $1) < 0.01 } }
 }
 
@@ -17,6 +18,7 @@ struct Profile: Codable, Equatable, Identifiable {
     var target: Tuning                  // its centres are the target's own sound
     var onTarget = false                // which of the two is playing
     var level: Double?                  // how loud it plays. nil: as loud as fits, as in Earshot 1.0
+    var room: Double?                   // the loudest the chosen target can play, if that has to hold your own sound back too
 
     var aimed: Sound { Sound(tuning: target, gains: target.centers) }
     var playing: Sound { onTarget ? aimed : mine }
@@ -28,20 +30,20 @@ struct Profile: Codable, Equatable, Identifiable {
     private func loudness(_ s: Sound, _ song: [Double]? = nil) -> Double { picked.tuning.loudness(of: s.filters, song: song) }
     /// The gain to play at. The target and the original follow the loudness of your own sound, so the comparison is fair.
     func trim(original: Bool = false, song: [Double]? = nil) -> Double {
-        var t = min(level.map { $0 - loudness(mine) } ?? 0, -mine.peak)
+        var t = min(level.map { min($0, room ?? $0) - loudness(mine) } ?? 0, -mine.peak)
         if onTarget { t = min(t + loudness(mine, song) - loudness(aimed, song), -aimed.peak) }
         return original ? min(0, t + loudness(playing, song)) : t
     }
-    /// Makes sure this target can play as loud as your own sound.
-    mutating func aim(at t: Tuning) { target = t; onTarget = true; level = level.map { min($0, loudness(aimed) - aimed.peak) } }
+    /// Plays this target, and makes sure your own sound is no louder than it can go. The next target starts afresh.
+    mutating func aim(at t: Tuning) { target = t; onTarget = true; room = loudness(aimed) - aimed.peak }
 
-    private enum Keys: String, CodingKey { case id, name, picked, mine, target, onTarget, level, tuning, gains, picks }
+    private enum Keys: String, CodingKey { case id, name, picked, mine, target, onTarget, level, room, tuning, gains, picks }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: Keys.self)
         id = try c.decode(UUID.self, forKey: .id); name = try c.decode(String.self, forKey: .name)
         if let s = try c.decodeIfPresent(Sound.self, forKey: .picked) {
             picked = s; mine = try c.decode(Sound.self, forKey: .mine); target = try c.decode(Tuning.self, forKey: .target); onTarget = try c.decode(Bool.self, forKey: .onTarget)
-            level = try c.decodeIfPresent(Double.self, forKey: .level)
+            level = try c.decodeIfPresent(Double.self, forKey: .level); room = try c.decodeIfPresent(Double.self, forKey: .room)
         } else {                        // version 2.0 kept one tuning for everything
             target = try c.decode(Tuning.self, forKey: .tuning)
             picked = Sound(tuning: target, gains: try c.decode([Double].self, forKey: .picks)); mine = Sound(tuning: target, gains: try c.decode([Double].self, forKey: .gains))
@@ -50,7 +52,7 @@ struct Profile: Codable, Equatable, Identifiable {
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: Keys.self)
         try c.encode(id, forKey: .id); try c.encode(name, forKey: .name); try c.encode(picked, forKey: .picked); try c.encode(mine, forKey: .mine)
-        try c.encode(target, forKey: .target); try c.encode(onTarget, forKey: .onTarget); try c.encodeIfPresent(level, forKey: .level)
+        try c.encode(target, forKey: .target); try c.encode(onTarget, forKey: .onTarget); try c.encodeIfPresent(level, forKey: .level); try c.encodeIfPresent(room, forKey: .room)
     }
 }
 

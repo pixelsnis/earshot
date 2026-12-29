@@ -105,6 +105,8 @@ final class SoundTests: XCTestCase {
                 s.pick(side, song: song); if let i = kept.firstIndex(of: s.values) { last = trims[i] } }
             var p = Profile(name: "", picked: Sound(tuning: t, gains: s.values), level: s.finalLevel)
             check(abs(p.trim() - last) < 1e-6, "\(h.name): no jump after the last pick (\(p.trim() - last) dB)")
+            p.aim(at: t); p.onTarget = false; let own = p.trim()
+            defer { p.aim(at: t); p.onTarget = false; check(p.trim() == own, "\(h.name): trying other targets leaves your own volume alone") }
             for target in library.targets(h.rig) {
                 p.aim(at: library.retarget(t, to: target.name)!)
                 let aimed = p.trim() + t.loudness(of: p.aimed.filters); p.onTarget = false

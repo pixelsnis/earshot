@@ -166,7 +166,7 @@ final class Tuner: ObservableObject {
         guard let id = profile?.id, let i = shelf.profiles.firstIndex(where: { $0.id == id }) else { return }
         f(&shelf.profiles[i])
     }
-    func setOriginal(_ on: Bool) { if original != on, !on || (screen == .home && profile != nil) { original = on; apply() } }
+    func setOriginal(_ on: Bool) { if original != on, !on || (screen == .home && profile != nil) { if on, profile?.onTarget == false { song = meter.song }; original = on; apply() } }
     /// Call before a change so it can be undone.
     func beginEdit() { if let p = profile, edits.last != p { edits.append(p) } }
     func undoEdit() {

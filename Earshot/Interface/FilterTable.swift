@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The exact numbers. The export writes the same ones, except for the high pass.
+/// The exact numbers, as the export writes them. Only the high pass stays in Earshot.
 struct Settings: View {
     let filters: [Filter], preamp: Double
     private static let names: [Filter.Kind: String] = [.peak: "Peak", .lowShelf: "Low shelf", .highShelf: "High shelf", .highPass: "High pass"]

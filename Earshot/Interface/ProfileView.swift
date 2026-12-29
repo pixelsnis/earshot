@@ -49,7 +49,7 @@ struct ProfileView: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 22) { ForEach(0..<4, id: \.self) { TickSlider(tuner: tuner, index: $0) } }.inset()
                 Spacer(minLength: 0)
-                Settings(filters: sound.filters, preamp: 0 - sound.peak).frame(height: 21 * CGFloat(Settings.rows(profile)) - 6, alignment: .top).inset()
+                Settings(filters: sound.filters, preamp: sound.preamp).frame(height: 21 * CGFloat(Settings.rows(profile)) - 6, alignment: .top).inset()
             }
             .opacity(tuner.original ? 0.35 : 1)
             Spacer(minLength: 0)

@@ -54,8 +54,10 @@ struct Tuning: Codable, Equatable {
     // MARK: Export
     /// Without the rumble filter: nobody hears it, and many apps can't read one that low.
     private func exported(_ g: [Double]) -> [Filter] { filters(g).filter { $0.kind != .highPass } }
+    /// The room other apps have to leave. Earshot itself may play quieter, to keep comparisons fair.
+    func preamp(_ g: [Double]) -> Double { 0 - max(0, Filter.response(exported(g), at: Self.grid).max()!) }
     func parametricText(_ g: [Double]) -> String {
-        let head = String(format: "Preamp: %.1f dB\n", 0 - peak(g))
+        let head = String(format: "Preamp: %.1f dB\n", preamp(g))
         return head + exported(g).enumerated().map { i, f in
             String(format: "Filter %d: ON %@ Fc %.0f Hz Gain %.1f dB Q %.2f\n", i + 1, f.kind == .peak ? "PK" : f.kind == .lowShelf ? "LSC" : "HSC", f.freq, f.gain, f.q)
         }.joined()
@@ -66,7 +68,7 @@ struct Tuning: Codable, Equatable {
              "bandwidth": (2 / log(2) * asinh(1 / (2 * $0.q)) * 1000).rounded() / 1000]
         }
         let preset: [String: Any] = ["id": UUID().uuidString, "name": name + " Earshot", "isDefault": false, "groups": [],
-                                     "global": 0 - peak(g), "bands": bands]
+                                     "global": preamp(g), "bands": bands]
         return try! JSONSerialization.data(withJSONObject: [preset], options: [.prettyPrinted, .sortedKeys])
     }
 }

@@ -51,7 +51,7 @@ struct Session {
         } else if !won, now.moved || now.wins == 0 || now.losses == 2 {
             left = now.moved || now.turned ? 0 : 1
             now.up.toggle(); now.turned = true; now.wins = 0; now.losses = 0; now.flipped = Bool.random()
-        } else { now.flipped.toggle() }                     // the same question again, sides swapped
+        } else { now.flipped = now.losses == 0 ? !now.flipped : Bool.random() }     // the same question again: sides swapped, then either way
         now.fill[part] += (1 - now.fill[part]) / Double(left + 1)
         if left == 0 { now.axis += 1; now.up = Bool.random(); now.turned = false; now.moved = false }
         now.index += 1
