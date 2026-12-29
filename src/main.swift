@@ -10,6 +10,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var engine: AudioEngine!, tuner: Tuner!
     let popover = NSPopover(), backing = NSView()
     private(set) weak var openMenu: NSMenu?
+    private var closedAt = Date.distantPast
     var iconFrame: NSRect { item.button?.window?.frame ?? .zero }
     private var item: NSStatusItem!, changes: AnyCancellable?, keys: Any?
     private var signalSources: [DispatchSourceSignal] = []
@@ -65,7 +66,9 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func clicked() {
         let e = NSApp.currentEvent
-        if e?.type == .rightMouseUp || e?.modifierFlags.contains(.control) == true { showSounds() } else { popover.isShown ? popover.performClose(nil) : show() }
+        if e?.type == .rightMouseUp || e?.modifierFlags.contains(.control) == true { showSounds() }
+        else if popover.isShown { popover.performClose(nil) }
+        else if Date().timeIntervalSince(closedAt) > 0.3 { show() }      // pressing the icon already closed it; don't open it again on release
     }
 
     // MARK: Quick switch
@@ -109,6 +112,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             frame.addSubview(backing, positioned: .below, relativeTo: popover.contentViewController?.view.window?.contentView)
         }
     }
+    func popoverWillClose(_ n: Notification) { closedAt = Date() }
     func popoverDidClose(_ n: Notification) { tuner.visible = false }
 
     private func fit() {
