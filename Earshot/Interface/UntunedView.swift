@@ -45,5 +45,6 @@ struct UntunedView: View {
                 }
             }
         }
+        .animation(Motion.quick, value: speaker)
     }
 }

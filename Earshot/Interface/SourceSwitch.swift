@@ -4,6 +4,7 @@ import SwiftUI
 struct SourceSwitch: View {
     @ObservedObject var tuner: Tuner
     let profile: Profile
+    @Environment(\.accessibilityReduceMotion) private var still
     private static let gap: CGFloat = 3
     private var targets: [Target] { tuner.library.targets(profile.target.rig) }
 
@@ -22,17 +23,25 @@ struct SourceSwitch: View {
                     }
                 }
         }
+        .background { thumb }
         .padding(Self.gap).background(Color(white: 0.11), in: Shape.rect(Shape.box))
-        .animation(.easeOut(duration: 0.18), value: profile.onTarget)
+        .animation(still ? Motion.fade : .smooth(duration: 0.25), value: profile.onTarget)
+    }
+    /// One light that moves to what is playing.
+    private var thumb: some View {
+        GeometryReader { g in
+            let w = (g.size.width - Self.gap) / 2
+            Shape.rect(Shape.inside(Shape.box, Self.gap)).fill(.white).frame(width: w)
+                .offset(x: profile.onTarget ? w + Self.gap : 0)
+                .id(still ? profile.onTarget : false)       // with less motion it fades from one place to the other
+        }
     }
     private func segment(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 7) {
-                if on { PlayingBars(meter: tuner.meter).transition(.opacity) }
-                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-            }
+            Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).contentTransition(.identity)
+                .overlay(alignment: .leading) { if on { PlayingBars(meter: tuner.meter).offset(x: -23).transition(.opacity) } }     // beside the name, which stays where it is
             .foregroundStyle(on ? .black : .white)
-            .frame(maxWidth: .infinity).frame(height: 28).background(on ? .white : .clear, in: Shape.rect(Shape.inside(Shape.box, Self.gap))).contentShape(Rectangle())
+            .frame(maxWidth: .infinity).frame(height: 28).contentShape(Rectangle())
         }
         .buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : []).accessibilityValue(on ? "Playing" : "")
     }
@@ -40,11 +49,11 @@ struct SourceSwitch: View {
 
 /// Four small bars that move with the music.
 struct PlayingBars: View {
-    @ObservedObject var meter: Meter
+    let meter: Meter
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach([1, 5, 9, 12], id: \.self) { i in Capsule().frame(width: 2.5, height: 3 + 10 * meter.levels[i]) }
+        Live(meter: meter) { levels in
+            HStack(spacing: 2) { ForEach([1, 5, 9, 12], id: \.self) { i in Capsule().frame(width: 2.5, height: 3 + 10 * levels[i]) } }
         }
-        .frame(height: 13).accessibilityHidden(true)
+        .frame(width: 16, height: 13).accessibilityHidden(true)
     }
 }

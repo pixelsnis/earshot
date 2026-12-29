@@ -4,7 +4,9 @@ import Foundation
 /// Live spectrum of what you are hearing: a few smoothed bars to look at, and the song so far to match loudness with.
 final class Meter: ObservableObject {
     static let bars = 15
-    @Published private(set) var levels = [CGFloat](repeating: 0, count: bars)
+    @Published private(set) var moving = false      // nothing has to be drawn again while this is off
+    private var levels = [CGFloat](repeating: 0, count: bars), before = [CGFloat](repeating: 0, count: bars), changed = Date.distantPast
+    private static let step = 1.0 / 30
     private let engine: AudioEngine
     private let quick = Spectrum(log2n: 11), fine = Spectrum(log2n: 12)     // the bars have to be fast, bass needs detail
     private var average: [Double] = [], heard = 0, turn = 0
@@ -13,9 +15,9 @@ final class Meter: ObservableObject {
     init(_ e: AudioEngine) { engine = e }
     func run(_ on: Bool) {
         timer?.invalidate(); timer = nil
-        guard on else { return }
+        guard on else { moving = false; return }
         average = []; heard = 0
-        let t = Timer(timeInterval: 1 / 30, repeats: true) { [weak self] _ in self?.update() }
+        let t = Timer(timeInterval: Self.step, repeats: true) { [weak self] _ in self?.update() }
         RunLoop.main.add(t, forMode: .common); timer = t
     }
     func update() {
@@ -33,7 +35,16 @@ final class Meter: ObservableObject {
             if turn % 4 == 0 { listen() }
         }
         let new = zip(levels, next).map { old, x in x > old ? old + (x - old) * 0.6 : old + (x - old) * 0.18 }
-        if zip(new, levels).contains(where: { abs($0 - $1) > 0.002 }) { levels = new }
+        let move = zip(new, levels).contains { abs($0 - $1) > 0.002 }
+        before = levels; changed = Date()
+        if move { levels = new }
+        if move != moving { moving = move }
+    }
+    /// The bars between two measurements, so they move as smoothly as the display can show.
+    func levels(at now: Date) -> [CGFloat] {
+        guard moving else { return levels }
+        let k = min(1, max(0, now.timeIntervalSince(changed) / Self.step))
+        return zip(before, levels).map { $0 + ($1 - $0) * k }
     }
 
     /// The spectrum of the last ten seconds or so. nil until there is enough music to tell.

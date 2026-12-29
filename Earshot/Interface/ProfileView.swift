@@ -6,6 +6,7 @@ struct ProfileView: View {
     let profile: Profile
     @State private var name = ""
     @FocusState private var naming: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
     private var sound: Sound { profile.playing }
     private var status: String? {
         if tuner.original { return "Without EQ" }
@@ -29,10 +30,11 @@ struct ProfileView: View {
                     } label: {
                         HStack(spacing: 6) { Title(profile.name); Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(quiet) }.contentShape(Rectangle())
                     }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Sound: \(profile.name)")
+                    .menuStyle(.button).buttonStyle(Press(glow: .text)).menuIndicator(.hidden).accessibilityLabel("Sound: \(profile.name)")
                 }
                 Spacer()
-                if !tuner.edits.isEmpty { IconButton(symbol: "arrow.uturn.backward", label: "Undo") { tuner.undoEdit() } }
+                HStack { if !tuner.edits.isEmpty { IconButton(symbol: "arrow.uturn.backward", label: "Undo") { tuner.undoEdit() }.transition(.opacity) } }
+                    .animation(Motion.fade, value: tuner.edits.isEmpty)
                 AppMenu(tuner: tuner)
             }
             .frame(height: 28).inset()
@@ -43,24 +45,27 @@ struct ProfileView: View {
             .padding(.top, 4).inset()
             Spacer(minLength: 0)
             Group {
-                Curve(profile: profile, original: tuner.original).frame(height: 190).inset()
+                Curve(profile: profile, original: tuner.original || tuner.fresh).animation(still ? nil : Motion.fade, value: tuner.original).frame(height: 190).inset()
                 Spacer(minLength: 0)
                 SourceSwitch(tuner: tuner, profile: profile)
                 Spacer(minLength: 0)
                 HStack(spacing: 22) { ForEach(0..<4, id: \.self) { TickSlider(tuner: tuner, index: $0) } }.inset()
                 Spacer(minLength: 0)
-                Settings(filters: sound.filters, preamp: sound.preamp).frame(height: 21 * CGFloat(Settings.rows(profile)) - 6, alignment: .top).inset()
+                Settings(filters: sound.filters, preamp: sound.preamp).frame(height: 21 * CGFloat(Settings.rows(profile)) - 6, alignment: .top)
+                    .transaction { $0.animation = nil }.geometryGroup().inset()       // numbers are there to be read, so they just change
             }
             .opacity(tuner.original ? 0.35 : 1)
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 BoxLabel(title: "Hold for original", color: .white, filled: tuner.original)
+                    .modifier(Glow(kind: .box)).scaleEffect(tuner.original && !still ? 0.97 : 1)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0).onChanged { _ in tuner.setOriginal(true) }.onEnded { _ in tuner.setOriginal(false) })
                     .accessibilityAddTraits(.isButton).accessibilityAction { tuner.setOriginal(!tuner.original) }
                 BoxButton(title: "Done", color: accents[0], filled: true) { tuner.close() }
             }
         }
-        .animation(.easeOut(duration: 0.15), value: tuner.original)
+        .animation(Motion.fade, value: tuner.original)
+        .onAppear { if tuner.fresh { withAnimation(still ? nil : Motion.reveal.delay(0.15)) { tuner.revealed() } } }
     }
 }

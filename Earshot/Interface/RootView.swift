@@ -7,31 +7,36 @@ struct RootView: View {
 
     static func size(_ t: Tuner) -> CGSize {
         let height: CGFloat = switch t.screen {
-        case .search: 380
-        case .home: if let p = t.profile, !t.engine.eqMacRunning { 490 + 21 * CGFloat(Settings.rows(p)) } else { 194 }
-        default: 194
+        case .search: searching
+        case .home: if let p = t.profile, !t.engine.eqMacRunning { tuned(p) } else { small }
+        default: small
         }
-        return CGSize(width: 408, height: height)
+        return CGSize(width: width, height: height)
     }
-    private var page: String { "\(tuner.screen) \(tuner.session?.index ?? 0) \(tuner.profile?.id.uuidString ?? "")" }
+    private static let width: CGFloat = 408, small: CGFloat = 194, searching: CGFloat = 380
+    private static func tuned(_ p: Profile) -> CGFloat { 490 + 21 * CGFloat(Settings.rows(p)) }
+    private var page: String { "\(tuner.screen) \(engine.eqMacRunning) \(tuner.profile != nil)" }
 
+    /// Pages keep their own height and hang from the top. Only the window moves, and it uncovers them.
     var body: some View {
-        ZStack {
+        ZStack(alignment: .top) {
             switch tuner.screen {
             case .home:
-                if engine.eqMacRunning { EqMacView().transition(swap) }
-                else if let p = tuner.profile { ProfileView(tuner: tuner, engine: engine, profile: p).id(p.id).transition(swap) }
-                else { UntunedView(tuner: tuner, engine: engine).transition(swap) }
-            case .search: SearchView(tuner: tuner).transition(swap)
-            case .ready: ReadyView(tuner: tuner, engine: engine).transition(swap)
-            case .pick: if let s = tuner.session { PickView(tuner: tuner, engine: engine, session: s).id(s.index).transition(swap) }
+                if engine.eqMacRunning { sheet(EqMacView(), Self.small) }
+                else if let p = tuner.profile { sheet(ProfileView(tuner: tuner, engine: engine, profile: p), Self.tuned(p)) }
+                else { sheet(UntunedView(tuner: tuner, engine: engine), Self.small) }
+            case .search: sheet(SearchView(tuner: tuner), Self.searching)
+            case .ready: sheet(ReadyView(tuner: tuner, engine: engine), Self.small)
+            case .pick: if let s = tuner.session { sheet(PickView(tuner: tuner, engine: engine, session: s), Self.small) }
             }
         }
-        .padding(.top, 4).padding(Shape.padding)
-        .frame(width: Self.size(tuner).width, height: Self.size(tuner).height)
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .background(Color.black.ignoresSafeArea())
-        .animation(still ? nil : .smooth(duration: 0.28), value: page)
+        .animation(still ? Motion.fade : Motion.page, value: page)
         .environment(\.colorScheme, .dark)
     }
-    private var swap: AnyTransition { still ? .opacity : AnyTransition(.blurReplace) }
+    private func sheet(_ v: some View, _ height: CGFloat) -> some View {
+        v.padding(.top, 4).padding(Shape.padding).frame(width: Self.width, height: height)
+            .transition(still ? .opacity : AnyTransition(.blurReplace))
+    }
 }

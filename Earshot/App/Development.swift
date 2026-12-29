@@ -67,6 +67,27 @@ extension AppDelegate {
         after(0.8) { go(0) }
     }
 
+    /// "--motion DIR": records every transition once, and prints when each one starts. A plain backdrop keeps the rest of the screen out of the picture.
+    func motion(_ dir: String) {
+        let t = tuner!, f = view.window!.frame, top = NSScreen.screens[0].frame.maxY; t.pickGap = 0
+        let back = NSWindow(contentRect: NSRect(x: f.minX - 40, y: f.maxY - 760, width: f.width + 80, height: 755), styleMask: .borderless, backing: .buffered, defer: false)
+        back.isReleasedWhenClosed = false; back.backgroundColor = NSColor(white: 0.22, alpha: 1); back.level = view.window!.level; back.order(.below, relativeTo: view.window!.windowNumber)
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.arguments = ["-x", "-v", "-V26", "-R\(Int(f.minX)),\(Int(top - f.maxY) + 6),\(Int(f.width)),680", "\(dir)/motion.mov"]; try? p.run()
+        let steps: [(String, Double, () -> Void)] = [
+            ("search", 2, { t.find() }), ("ready", 1, { t.query = "hd6xx"; self.key(36) }), ("waiting", 1, { self.engine.demoPlaying = false }), ("playing", 1, { self.engine.demoPlaying = true }),
+            ("start", 1, { t.start() }), ("pick right", 4.2, { self.key(124) }), ("pick left", 1, { self.key(123) }), ("either", 1, { self.key(125) }), ("back", 1, { self.key(51) }),
+            ("next part", 1, { while t.session?.axis == 0 { t.pick(1) } }), ("last pick", 1, { while t.screen == .pick { t.pick(1) } }),
+            ("target", 1.5, { t.hearTarget() }), ("mine", 1, { t.hearMine() }), ("drag", 1, { t.beginEdit(); t.adjust(0, to: 0) }), ("undo", 0.6, { t.undoEdit() }), ("original", 1, { t.setOriginal(true) }), ("released", 0.6, { t.setOriginal(false) }),
+            ("leave", 0.8, { t.find() }), ("turn back", 0.12, { t.cancel() })]
+        let begun = Date()
+        func go(_ i: Int) {
+            guard i < steps.count else { after(max(1, 27.5 - Date().timeIntervalSince(begun))) { NSApp.terminate(nil) }; return }
+            RunLoop.main.add(Timer(timeInterval: steps[i].1, repeats: false) { _ in print(String(format: "%.2f", Date().timeIntervalSince(begun)), steps[i].0); steps[i].2(); go(i + 1) }, forMode: .common)
+        }
+        go(0)
+    }
+
     /// The first pick's cursor: what it does when left alone, and that a real hover, key or pick takes over at once.
     func hint(_ dir: String) {
         let t = tuner!; var mouse = NSPoint(x: 100, y: 100), clock = 0.8

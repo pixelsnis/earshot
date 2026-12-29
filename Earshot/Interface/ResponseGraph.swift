@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// What reaches your ears, over the untouched headphone and the target. Your own sound stays behind, faintly, while the target plays.
+/// It glides when the tuner says so (Motion.glide) and follows a slider directly.
 struct Curve: View {
     let profile: Profile, original: Bool
-    @Environment(\.accessibilityReduceMotion) private var still
     private static let labels: CGFloat = 18
     private static func x(_ f: Double) -> Double { log(f / 20) / log(1000) }
     private var stock: [Double]? { profile.target.stock }
@@ -18,7 +18,8 @@ struct Curve: View {
                     key("Stock", StrokeStyle(lineWidth: 2, lineCap: .round), AnyShapeStyle(Color(white: 0.5)))
                     key(name, Self.dotted, AnyShapeStyle(.white))
                 }
-                if profile.onTarget { key("My picks", StrokeStyle(lineWidth: 2, lineCap: .round), Self.colors).opacity(0.6).transition(.opacity) }
+                HStack { if profile.onTarget { key("My picks", StrokeStyle(lineWidth: 2, lineCap: .round), Self.colors).opacity(0.6).transition(.opacity) } }
+                    .animation(Motion.quick, value: profile.onTarget)
             }
             ZStack {
                 Canvas { ctx, size in
@@ -26,7 +27,8 @@ struct Curve: View {
                     ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(Color(white: 0.18)), lineWidth: 1)
                 }
                 if let stock { Line(stock).stroke(Color(white: 0.5), style: StrokeStyle(lineWidth: 2, lineJoin: .round)) }
-                if profile.onTarget { Line(profile.mine.tuning.heard(profile.mine.filters)).stroke(Self.colors, style: StrokeStyle(lineWidth: 2, lineJoin: .round)).opacity(0.4).transition(.opacity) }
+                ZStack { if profile.onTarget { Line(profile.mine.tuning.heard(profile.mine.filters)).stroke(Self.colors, style: StrokeStyle(lineWidth: 2, lineJoin: .round)).opacity(0.4).transition(.opacity) } }
+                    .animation(Motion.quick, value: profile.onTarget)
                 Line(s.tuning.heard(original ? [] : s.filters)).stroke(Self.colors, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                 if let r = profile.target.reference { Line(r).stroke(Self.fading, style: Self.dotted) }
             }
@@ -40,7 +42,6 @@ struct Curve: View {
             }
             .accessibilityElement().accessibilityLabel("The sound you hear, compared with stock and the target")
         }
-        .animation(still ? nil : .smooth(duration: 0.5), value: "\(profile.onTarget) \(name) \(profile.edited)")     // glides between sounds, follows sliders directly
     }
     private static let dotted = StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0.5, 4.5])
     /// Measurements of the same headphone disagree in the high treble, so the target gives way there.

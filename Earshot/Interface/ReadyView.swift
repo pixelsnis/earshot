@@ -49,5 +49,6 @@ struct ReadyView: View {
                 }
             }
         }
+        .animation(Motion.quick, value: state)
     }
 }

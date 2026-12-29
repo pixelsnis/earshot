@@ -4,7 +4,7 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let args = CommandLine.arguments
-    private var demo: Bool { args.contains("--demo") || args.contains("--shots") || args.contains("--clicks") || args.contains("--hint") }
+    private var demo: Bool { args.contains("--demo") || args.contains("--shots") || args.contains("--clicks") || args.contains("--hint") || args.contains("--motion") }
     var engine: AudioEngine!, tuner: Tuner!
     let popover = NSPopover(), backing = NSView()
     private(set) weak var openMenu: NSMenu?
@@ -62,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         if let dir = value("--shots") { engine.begin(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.show(); self.shots(dir) }; return }
         if let dir = value("--hint") { engine.begin(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.show(); self.hint(dir) }; return }
+        if let dir = value("--motion") { engine.begin(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.show(); DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.motion(dir) } }; return }
         if args.contains("--clicks") { engine.begin(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.show(); self.clicks() }; return }
         for s in [SIGTERM, SIGINT] { signal(s, SIG_IGN); let src = DispatchSource.makeSignalSource(signal: s, queue: .main); src.setEventHandler { NSApp.terminate(nil) }; src.resume(); signalSources.append(src) }
 
@@ -111,11 +112,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
     func show() {
         guard !popover.isShown, let b = item.button else { return }
-        fit(); tuner.visible = true
+        fit(at: true); tuner.visible = true
         NSApp.activate()
         popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
-        fit()
+        fit(at: true)      // showing it can lose the size
         // The popover's own grey material shows while it resizes, so put black behind everything, arrow included.
         if let frame = popover.contentViewController?.view.window?.contentView?.superview, backing.superview !== frame {
             backing.wantsLayer = true; backing.layer?.backgroundColor = .black
@@ -123,16 +124,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             frame.addSubview(backing, positioned: .below, relativeTo: popover.contentViewController?.view.window?.contentView)
         }
     }
-    func popoverWillClose(_ n: Notification) { closedAt = Date() }
+    func popoverWillClose(_ n: Notification) { closedAt = Date(); stopGliding() }
     func popoverDidClose(_ n: Notification) { tuner.visible = false }
 
-    private func fit() {
+    /// at once: without gliding there, as when it opens.
+    private func fit(at once: Bool = false) {
         // The content also runs under the popover's margins, where the arrow is, so the size has to include them.
         let m = popover.contentViewController!.view.safeAreaInsets, inner = RootView.size(tuner)
         let size = CGSize(width: inner.width + (m.left + m.right > 0 ? m.left + m.right : 26), height: inner.height + (m.top + m.bottom > 0 ? m.top + m.bottom : 26))
-        if popover.contentSize != size { popover.contentSize = size }
+        goal = size
+        if once || !popover.isShown || Motion.still { stopGliding(); resize(size) }
+        else if popover.contentSize != size, gliding == nil {
+            height = popover.contentSize.height; speed = 0; lastFrame = nil
+            gliding = popover.contentViewController!.view.displayLink(target: self, selector: #selector(glide)); gliding?.add(to: .main, forMode: .common)
+        }
         // While setting up you click into your music app and answer macOS, so stay open. Otherwise close like any menu.
         let b: NSPopover.Behavior = tuner.screen == .home ? .transient : .applicationDefined
         if popover.behavior != b { popover.behavior = b }
+    }
+
+    // MARK: Window size
+    /// The popover resizes in a jump or two by itself, so every frame sets the next height. A new goal on the way keeps the speed.
+    private var gliding: CADisplayLink?, goal = CGSize.zero, height = 0.0, speed = 0.0, lastFrame: CFTimeInterval?
+    @objc private func glide(_ link: CADisplayLink) {
+        let dt = min(lastFrame.map { link.targetTimestamp - $0 } ?? link.duration, 1 / 30); lastFrame = link.targetTimestamp
+        Motion.window.update(value: &height, velocity: &speed, target: goal.height, deltaTime: dt)
+        if abs(height - goal.height) < 0.5, abs(speed) < 10 { stopGliding(); resize(goal) } else { resize(CGSize(width: goal.width, height: height.rounded())) }
+    }
+    private func stopGliding() { gliding?.invalidate(); gliding = nil }
+    private func resize(_ size: CGSize) {
+        guard popover.contentSize != size else { return }
+        let animates = popover.animates
+        popover.animates = false; popover.contentSize = size; popover.animates = animates       // only opening and closing are the system's
     }
 }
