@@ -70,7 +70,12 @@ extension App {
         }
         var t = 0.0
         func at(_ wait: Double, _ f: @escaping () -> Void) { t += wait; RunLoop.main.add(Timer(timeInterval: t, repeats: false) { _ in f() }, forMode: .common) }
-        func expect(_ shown: Bool, _ what: String) { at(0.9) { print(self.popover.isShown == shown ? "ok  " : "FAIL", what) } }
+        func expect(_ shown: Bool, _ what: String) {
+            at(0.9) {
+                let gap = shown ? (self.view.window?.frame.maxY ?? 0) - self.iconFrame.minY : 4
+                print(self.popover.isShown == shown && gap <= 6 ? "ok  " : "FAIL", what, shown ? "(\(gap) pt over the menu bar's edge)" : "")
+            }
+        }
         expect(true, "opens at launch, untuned")
         at(0.1) { press() }; expect(false, "click closes, untuned"); at(0.1) { press() }; expect(true, "click opens")
         at(0.1) { let t = self.tuner!; t.pickGap = 0; t.find(); t.query = "hd6xx"; self.key(36); t.start(); while t.screen == .pick { t.pick(0) } }

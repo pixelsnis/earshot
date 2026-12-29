@@ -2,8 +2,6 @@ import AppKit
 import Combine
 import SwiftUI
 
-final class HostingController: NSHostingController<RootView> {}
-
 final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let args = CommandLine.arguments
     private var demo: Bool { args.contains("--demo") || args.contains("--shots") || args.contains("--clicks") }
@@ -43,9 +41,11 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         item.button?.target = self; item.button?.action = #selector(clicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp]); item.button?.toolTip = "Click to open Earshot. Right-click to switch sounds."
 
-        popover.contentViewController = HostingController(rootView: RootView(tuner: tuner, engine: engine))
+        let content = NSHostingController(rootView: RootView(tuner: tuner, engine: engine))
+        content.sizingOptions = []       // fit() sets the size. Reporting a second one made the popover reopen over the menu bar
+        popover.contentViewController = content
         popover.appearance = NSAppearance(named: .darkAqua); popover.hasFullSizeContent = true; popover.delegate = self
-        popover.contentSize = RootView.size(tuner)
+        fit()
         changes = tuner.objectWillChange.merge(with: engine.objectWillChange).receive(on: DispatchQueue.main).sink { [unowned self] in fit() }
         keys = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [unowned self] e in
             guard let w = popover.contentViewController?.view.window, e.window === w, !e.modifierFlags.contains(.command) else { return e }
@@ -107,6 +107,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         NSApp.activate()
         popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
+        fit()
         // The popover's own grey material shows while it resizes, so put black behind everything, arrow included.
         if let frame = popover.contentViewController?.view.window?.contentView?.superview, backing.superview !== frame {
             backing.wantsLayer = true; backing.layer?.backgroundColor = .black
@@ -118,7 +119,9 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func popoverDidClose(_ n: Notification) { tuner.visible = false }
 
     private func fit() {
-        let size = RootView.size(tuner)
+        // The content also runs under the popover's margins, where the arrow is, so the size has to include them.
+        let m = popover.contentViewController!.view.safeAreaInsets, inner = RootView.size(tuner)
+        let size = CGSize(width: inner.width + (m.left + m.right > 0 ? m.left + m.right : 26), height: inner.height + (m.top + m.bottom > 0 ? m.top + m.bottom : 26))
         if popover.contentSize != size { popover.contentSize = size }
         // While setting up you click into your music app and answer macOS, so stay open. Otherwise close like any menu.
         let b: NSPopover.Behavior = tuner.screen == .home ? .transient : .applicationDefined
