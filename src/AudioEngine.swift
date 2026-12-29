@@ -3,14 +3,15 @@ import CoreAudio
 
 struct OutputDevice: Equatable, Identifiable {
     let id: AudioObjectID, uid: String, name: String, transport: UInt32
-    var isSpeaker: Bool { transport == kAudioDeviceTransportTypeBuiltIn && !name.localizedCaseInsensitiveContains("headphone") }
+    var jack = false        // something is plugged into the headphone socket; its name depends on the Mac’s language
+    var isSpeaker: Bool { transport == kAudioDeviceTransportTypeBuiltIn && !jack && !name.localizedCaseInsensitiveContains("headphone") }
 }
 
 private func address(_ s: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress(mSelector: s, mScope: scope, mElement: kAudioObjectPropertyElementMain)
 }
-private func read<T>(_ id: AudioObjectID, _ s: AudioObjectPropertySelector, _ initial: T) -> T {
-    var a = address(s), v = initial, n = UInt32(MemoryLayout<T>.size)
+private func read<T>(_ id: AudioObjectID, _ s: AudioObjectPropertySelector, _ initial: T, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> T {
+    var a = address(s, scope), v = initial, n = UInt32(MemoryLayout<T>.size)
     return withUnsafeMutablePointer(to: &v) { AudioObjectGetPropertyData(id, &a, 0, nil, &n, $0) } == noErr ? v : initial
 }
 private func readString(_ id: AudioObjectID, _ s: AudioObjectPropertySelector) -> String {
@@ -88,7 +89,8 @@ final class AudioEngine: ObservableObject {
         let list = readIDs(system, kAudioHardwarePropertyDevices).compactMap { id -> OutputDevice? in
             guard !readIDs(id, kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput).isEmpty else { return nil }
             let t = read(id, kAudioDevicePropertyTransportType, UInt32(0))
-            return hidden.contains(t) ? nil : OutputDevice(id: id, uid: readString(id, kAudioDevicePropertyDeviceUID), name: readString(id, kAudioObjectPropertyName), transport: t)
+            return hidden.contains(t) ? nil : OutputDevice(id: id, uid: readString(id, kAudioDevicePropertyDeviceUID), name: readString(id, kAudioObjectPropertyName), transport: t,
+                                                          jack: read(id, kAudioDevicePropertyDataSource, UInt32(0), kAudioObjectPropertyScopeOutput) == 0x6864_706e)   // "hdpn"
         }
         if list != devices { devices = list }
         let current = read(system, kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0))
