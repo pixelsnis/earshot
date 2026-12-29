@@ -1,7 +1,7 @@
 name: Release
 
 # Only ever started by hand: Actions > Release > Run workflow.
-# It releases the version set in the Xcode project, so raise that first.
+# It releases the version set in the Xcode project, with that version's section of CHANGELOG.md as the notes.
 on:
   workflow_dispatch:
 
@@ -43,6 +43,8 @@ jobs:
           [[ -n $version ]] || fail "The project has no version."
           tags=$(git ls-remote --tags origin "refs/tags/v$version")
           [[ -z $tags ]] || fail "v$version already exists. Raise the version in the Xcode project first."
+          awk -v heading="## $version" '/^## /{on = ($0 == heading); next} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || fail "CHANGELOG.md has no notes under \"## $version\"."
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Run the sound checks
@@ -112,7 +114,12 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v$VERSION" Earshot.zip --title "Earshot $VERSION" --target "$GITHUB_SHA" --generate-notes
+        run: |
+          previous=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')
+          if [[ -n $previous ]]; then
+            printf '\n**Full changelog:** %s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous...v$VERSION" >> "$RUNNER_TEMP/notes.md"
+          fi
+          gh release create "v$VERSION" Earshot.zip --title "Earshot $VERSION" --target "$GITHUB_SHA" --notes-file "$RUNNER_TEMP/notes.md"
 
       - name: Remove the signing keys
         if: always()
