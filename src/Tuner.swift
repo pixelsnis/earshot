@@ -53,7 +53,7 @@ final class Tuner: ObservableObject {
     func find() { retuning = nil; draft = nil; query = ""; results = guesses; choice = 0; original = false; screen = .search; apply() }
     func choose(_ h: Headphone) { prepare(library.tuning(h)) }
     func chooseUnlisted() { prepare(Tuning(headphone: query.trimmingCharacters(in: .whitespaces).isEmpty ? "My headphones" : query.trimmingCharacters(in: .whitespaces))) }
-    func tuneAgain() { if let p = profile { original = false; prepare(p.tuning); retuning = p.id } }
+    func tuneAgain() { if let p = profile { original = false; prepare(p.target); retuning = p.id } }
     private func prepare(_ t: Tuning) { draft = t; draftLevel = t.sessionLevel(); screen = .ready; apply() }
     func aim(_ target: String) { if let t = draft.flatMap({ library.retarget($0, to: target) }) { draft = t; draftLevel = t.sessionLevel(); apply() } }
     func start() {
@@ -84,10 +84,11 @@ final class Tuner: ObservableObject {
         flip?.invalidate()
         guard let s = session, let d = output else { return }
         if let i = shelf.profiles.firstIndex(where: { $0.id == retuning }) {
-            shelf.profiles[i].tuning = s.tuning; shelf.profiles[i].gains = s.values; shelf.profiles[i].picks = s.values
+            let name = shelf.profiles[i].name
+            shelf.profiles[i] = Profile(name: name, picked: Sound(tuning: s.tuning, gains: s.values)); shelf.profiles[i].id = retuning!
             shelf.assigned[d.uid] = shelf.profiles[i].id
         } else {
-            let p = Profile(name: unused(s.tuning.headphone), tuning: s.tuning, gains: s.values, picks: s.values)
+            let p = Profile(name: unused(s.tuning.headphone), picked: Sound(tuning: s.tuning, gains: s.values))
             shelf.profiles.append(p); shelf.assigned[d.uid] = p.id
         }
         edits = []; paused = false; save(); cancel()
@@ -141,20 +142,29 @@ final class Tuner: ObservableObject {
         guard let old = edits.popLast() else { return }
         change { let name = $0.name; $0 = old; $0.name = name }; save(); apply()
     }
-    func use(_ gains: [Double]) {
-        guard profile != nil, !isUsing(gains) else { return }
-        beginEdit(); change { $0.gains = gains }; save(); apply()
-    }
-    func isUsing(_ gains: [Double]) -> Bool { zip(profile?.gains ?? [], gains).allSatisfy { abs($0 - $1) < 0.01 } }
     func adjust(_ i: Int, to v: Double) {
-        guard let r = profile?.tuning.range(i) else { return }
-        change { $0.gains[i] = min(max(v, r.lowerBound), r.upperBound) }; apply()
+        change {
+            if $0.onTarget { $0.mine = $0.aimed; $0.onTarget = false }      // moving a slider makes it yours, starting from what is playing
+            let r = $0.mine.tuning.range(i); $0.mine.gains[i] = min(max(v, r.lowerBound), r.upperBound)
+        }
+        apply()
     }
-    /// Aim the profile at another target, keeping how far the listener moved away from the old one.
-    func retarget(_ name: String) {
-        guard let p = profile, p.tuning.target != name, let t = library.retarget(p.tuning, to: name) else { return }
-        func moved(_ g: [Double]) -> [Double] { (0..<4).map { t.centers[$0] + g[$0] - p.tuning.centers[$0] } }
-        beginEdit(); change { $0.tuning = t; $0.gains = moved(p.gains); $0.picks = moved(p.picks) }; save(); apply()
+
+    // MARK: My picks or the target
+    /// Pressing your own side again drops the slider changes.
+    func hearMine() {
+        guard let p = profile else { return }
+        if p.onTarget { change { $0.onTarget = false } } else if p.edited { beginEdit(); change { $0.mine = $0.picked } } else { return }
+        save(); apply()
+    }
+    /// Play the target. A name picks another one first; choosing always means hearing.
+    func hearTarget(_ name: String? = nil) {
+        guard let p = profile else { return }
+        var t = p.target
+        if let name, name != t.target {
+            if name == p.picked.tuning.target { t = p.picked.tuning } else if let new = library.retarget(p.picked.tuning, to: name) { t = new } else { return }
+        }
+        change { $0.target = t; $0.onTarget = true }; save(); apply()
     }
     func save() { if let d = try? JSONEncoder().encode(shelf) { store?.set(d, forKey: "shelf") } }
 
@@ -165,10 +175,11 @@ final class Tuner: ObservableObject {
         } else if listening {
             trim = draftLevel
         } else if let p = profile {
-            // Only as much headroom as this profile needs. "Original" plays equally loud.
-            let peak = p.tuning.peak(p.gains)
-            trim = original ? p.tuning.loudness(p.gains) - peak : -peak
-            if !original { filters = p.tuning.filters(p.gains) }
+            // Only as much headroom as this sound needs. The target and "original" are kept from playing louder than yours, so the comparison is fair.
+            let s = p.playing, mine = p.mine.loudness - p.mine.peak
+            trim = original ? min(0, s.loudness - s.peak) : -s.peak
+            if p.onTarget { trim = min(trim, original ? mine : mine - s.loudness) }
+            if !original { filters = s.filters }
         }
         var e = Tuning.params(filters, trim: trim, fs: engine.sampleRate)
         eng_set(engine.dsp, &e)
@@ -182,8 +193,8 @@ final class Tuner: ObservableObject {
         let txt = dir.appendingPathComponent("\(name) parametric EQ.txt"), json = dir.appendingPathComponent("\(name) for eqMac.json")
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try p.tuning.parametricText(p.gains).write(to: txt, atomically: true, encoding: .utf8)
-            try p.tuning.eqMacPreset(p.gains, name: p.name).write(to: json)
+            try p.playing.tuning.parametricText(p.playing.gains).write(to: txt, atomically: true, encoding: .utf8)
+            try p.playing.tuning.eqMacPreset(p.playing.gains, name: p.name).write(to: json)
             if folder == nil { NSWorkspace.shared.activateFileViewerSelecting([txt, json]) }
         } catch { NSAlert(error: error).runModal() }
     }

@@ -29,7 +29,8 @@ extension App {
             ("first", {}), ("search", { t.find() }), ("typed", { type("hd 6xx") }), ("arrow", { t.query = "airpods"; self.key(125) }), ("nothing", { t.query = "zzzz" }),
             ("ready", { t.query = "hd6xx"; self.key(36) }), ("bass", { self.key(36) }), ("bass-right", { self.key(49) }), ("warmth", { self.key(124) }), ("vocals", { self.key(123) }),
             ("treble", { self.key(125) }), ("undo", { self.key(51) }), ("done", { finish(1) }), ("adjusted", { t.beginEdit(); t.adjust(0, to: 3) }), ("undone", { self.key(51) }),
-            ("target", { t.use(t.profile!.tuning.centers) }), ("retarget", { t.retarget("Diffuse field") }), ("retarget-undone", { self.key(51) }), ("original", { self.key(49) }), ("released", { self.key(49, .keyUp) }),
+            ("target", { t.hearTarget() }), ("retarget", { t.hearTarget("Diffuse field") }), ("mine", { t.hearMine() }), ("target-drag", { t.hearTarget("Harman"); t.beginEdit(); t.adjust(1, to: 0) }), ("target-undrag", { self.key(51) }),
+            ("mine-edited", { t.hearMine(); t.beginEdit(); t.adjust(0, to: 3) }), ("mine-reset", { t.hearMine() }), ("original", { self.key(49) }), ("released", { self.key(49, .keyUp) }),
             ("rename", { t.renaming = true }), ("renamed", { t.rename("Late night") }), ("second", { t.find(); t.query = "airpods max"; self.key(36); t.start(); finish(0) }),
             ("unlisted", { t.find(); t.query = "Zed One"; t.chooseUnlisted() }), ("unlisted-done", { t.start(); finish(1) }),
             ("menu-second", { let m = self.sounds(); print(m.items.map { ($0.state == .on ? "*" : "") + $0.title }); m.performActionForItem(at: 2) }),
@@ -47,7 +48,7 @@ extension App {
             steps[i].1()
             for ms in [60, 120, 180] { after(Double(ms) / 1000) { self.screen("\(dir)/\(String(format: "%02d", i))-\(steps[i].0)-mid\(ms).png") } }
             after(0.9) { [self] in
-                print(steps[i].0, t.screen, "round", t.session?.index ?? -1, "side", t.side, "query", t.query, "hits", t.results.count, "profile", t.profile?.name ?? "-", t.profile?.tuning.target ?? "-", rounded(t.profile?.gains), "original", t.original, "edits", t.edits.count, "shown", popover.isShown, popover.contentSize)
+                print(steps[i].0, t.screen, "round", t.session?.index ?? -1, "side", t.side, "query", t.query, "hits", t.results.count, "profile", t.profile?.name ?? "-", t.profile.map { "\($0.onTarget ? "TARGET" : "mine") \($0.target.target ?? "none")\($0.edited ? " edited" : "")" } ?? "-", rounded(t.profile?.playing.gains), "picked", rounded(t.profile?.picked.gains), "original", t.original, "edits", t.edits.count, "shown", popover.isShown, popover.contentSize, "window top minus icon bottom", (view.window?.frame.maxY ?? 0) - iconFrame.minY, "icon", iconFrame)
                 if popover.isShown {
                     let path = "\(dir)/\(String(format: "%02d", i))-\(steps[i].0)"
                     snap(path + ".png")
@@ -91,7 +92,7 @@ extension App {
     /// Tune on one output, switch to a second one, tune there, and check the right sound follows each output.
     func e2e(_ dir: String) {
         let t = tuner!, second = value("--second"), home = value("--device")
-        func say(_ s: String) { engine.log("E2E \(s): screen=\(t.screen) phase=\(engine.phase) device=\(engine.device?.name ?? "-") profile=\(t.profile?.name ?? "-") gains=\(rounded(t.profile?.gains))") }
+        func say(_ s: String) { engine.log("E2E \(s): screen=\(t.screen) phase=\(engine.phase) device=\(engine.device?.name ?? "-") profile=\(t.profile?.name ?? "-") gains=\(rounded(t.profile?.playing.gains))") }
         func live(_ tries: Int = 40, _ f: @escaping () -> Void) { engine.phase == .live || tries == 0 ? f() : after(0.25) { live(tries - 1, f) } }
         func tune(_ q: String, _ keys: [UInt16], _ f: @escaping () -> Void) {
             t.find(); t.query = q; key(36)
@@ -108,7 +109,7 @@ extension App {
             if !t.shelf.profiles.isEmpty { live { say("restored"); self.after(2) { NSApp.terminate(nil) } }; return }
             tune("hd6xx", [123, 124, 124]) { [self] in
                 let start = Date(); t.beginEdit()
-                for k in 0..<200 { t.adjust(k % 4, to: t.profile!.tuning.centers[k % 4] + sin(Double(k))) }
+                for k in 0..<200 { t.adjust(k % 4, to: t.profile!.picked.tuning.centers[k % 4] + sin(Double(k))) }
                 t.save(); say("200 changes in \(Date().timeIntervalSince(start)) s"); snap("\(dir)/e2e-final.png"); t.export(to: URL(fileURLWithPath: dir))
                 key(49); say("original=\(t.original)"); key(53)
                 after(1) { say("closed, original=\(t.original)")

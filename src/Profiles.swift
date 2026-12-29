@@ -1,9 +1,45 @@
 import Foundation
 
+/// One complete EQ.
+struct Sound: Codable, Equatable {
+    var tuning: Tuning, gains: [Double]
+    var filters: [Filter] { tuning.filters(gains) }
+    var peak: Double { tuning.peak(gains) }
+    var loudness: Double { tuning.loudness(gains) }
+    func matches(_ o: Sound) -> Bool { tuning == o.tuning && zip(gains, o.gains).allSatisfy { abs($0 - $1) < 0.01 } }
+}
+
+/// The listener's own sound and a target to compare it with. Choosing another target never touches the listener's sound.
 struct Profile: Codable, Equatable, Identifiable {
     var id = UUID()
-    var name: String, tuning: Tuning, gains: [Double]
-    var picks: [Double]                 // what the listening test found, untouched by later edits
+    var name: String
+    var picked: Sound                   // what the listening test found, untouched by later edits
+    var mine: Sound                     // the same, plus any slider changes
+    var target: Tuning                  // its centres are the target's own sound
+    var onTarget = false                // which of the two is playing
+
+    var aimed: Sound { Sound(tuning: target, gains: target.centers) }
+    var playing: Sound { onTarget ? aimed : mine }
+    var edited: Bool { !mine.matches(picked) }
+
+    init(name: String, picked: Sound) { self.name = name; self.picked = picked; mine = picked; target = picked.tuning }
+
+    private enum Keys: String, CodingKey { case id, name, picked, mine, target, onTarget, tuning, gains, picks }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: Keys.self)
+        id = try c.decode(UUID.self, forKey: .id); name = try c.decode(String.self, forKey: .name)
+        if let s = try c.decodeIfPresent(Sound.self, forKey: .picked) {
+            picked = s; mine = try c.decode(Sound.self, forKey: .mine); target = try c.decode(Tuning.self, forKey: .target); onTarget = try c.decode(Bool.self, forKey: .onTarget)
+        } else {                        // version 2.0 kept one tuning for everything
+            target = try c.decode(Tuning.self, forKey: .tuning)
+            picked = Sound(tuning: target, gains: try c.decode([Double].self, forKey: .picks)); mine = Sound(tuning: target, gains: try c.decode([Double].self, forKey: .gains))
+        }
+    }
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: Keys.self)
+        try c.encode(id, forKey: .id); try c.encode(name, forKey: .name); try c.encode(picked, forKey: .picked); try c.encode(mine, forKey: .mine)
+        try c.encode(target, forKey: .target); try c.encode(onTarget, forKey: .onTarget)
+    }
 }
 
 /// What is saved: every profile, and which one each output uses.
@@ -18,7 +54,8 @@ struct Shelf: Codable, Equatable {
         var t = library.tuning(h)
         t.centers = [5.5, -2.5, -1.5, 3.0]
         t.fixed = [Filter(kind: .peak, freq: 1216, gain: -1.5, q: 2.1), Filter(kind: .peak, freq: 2160, gain: 1.6, q: 2.5)]
-        let p = Profile(name: h.name, tuning: t, gains: o.gains, picks: o.picks?.count == 4 ? o.picks! : o.gains)
+        var p = Profile(name: h.name, picked: Sound(tuning: t, gains: o.picks?.count == 4 ? o.picks! : o.gains))
+        p.mine.gains = o.gains
         return Shelf(profiles: [p], assigned: [o.deviceUID: p.id])
     }
 }

@@ -30,7 +30,7 @@ struct RootView: View {
     static func size(_ t: Tuner) -> CGSize {
         let height: CGFloat = switch t.screen {
         case .search: 380
-        case .home: if let p = t.profile, !t.engine.eqMacRunning { 490 + 21 * CGFloat(p.tuning.fixed.count + 5) } else { 194 }
+        case .home: if let p = t.profile, !t.engine.eqMacRunning { 490 + 21 * CGFloat(Settings.rows(p)) } else { 194 }
         default: 194
         }
         return CGSize(width: 408, height: height)
@@ -271,7 +271,7 @@ struct ProfileView: View {
     let profile: Profile
     @State private var name = ""
     @FocusState private var naming: Bool
-    private var filters: [Filter] { profile.tuning.filters(profile.gains) }
+    private var sound: Sound { profile.playing }
     private var status: String? {
         if tuner.original { return "Without EQ" }
         if engine.hearsNothing { return "Can’t hear your music. Check audio access in System Settings." }
@@ -308,13 +308,13 @@ struct ProfileView: View {
             .padding(.top, 4).inset()
             Spacer(minLength: 0)
             Group {
-                Curve(tuning: profile.tuning, filters: tuner.original ? [] : filters, targets: tuner.library.targets(profile.tuning.rig)) { tuner.retarget($0) }.frame(height: 190).inset()
+                Curve(profile: profile, original: tuner.original).frame(height: 190).inset()
                 Spacer(minLength: 0)
                 SourceSwitch(tuner: tuner, profile: profile)
                 Spacer(minLength: 0)
                 HStack(spacing: 22) { ForEach(0..<4, id: \.self) { TickSlider(tuner: tuner, index: $0) } }.inset()
                 Spacer(minLength: 0)
-                Settings(filters: filters, preamp: 0 - profile.tuning.peak(profile.gains)).inset()
+                Settings(filters: sound.filters, preamp: 0 - sound.peak).frame(height: 21 * CGFloat(Settings.rows(profile)) - 6, alignment: .top).inset()
             }
             .opacity(tuner.original ? 0.35 : 1)
             Spacer(minLength: 0)
@@ -330,89 +330,140 @@ struct ProfileView: View {
     }
 }
 
-/// What reaches your ears: your tuned response over the untouched headphone and the target.
+/// What reaches your ears, over the untouched headphone and the target. Your own sound stays behind, faintly, while the target plays.
 struct Curve: View {
-    let tuning: Tuning, filters: [Filter], targets: [Target], aim: (String) -> Void
-    private let limit = 15.0, labels: CGFloat = 18
+    let profile: Profile, original: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
+    private static let labels: CGFloat = 18
     private static func x(_ f: Double) -> Double { log(f / 20) / log(1000) }
+    private var stock: [Double]? { profile.target.stock }
+    private var name: String { profile.target.target ?? "" }
 
     var body: some View {
+        let s = profile.playing
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 16) {
-                key("You", .white, StrokeStyle(lineWidth: 3, lineCap: .round), shade: true)
-                if tuning.stock != nil {
-                    key("Stock", Color(white: 0.5), StrokeStyle(lineWidth: 2, lineCap: .round))
-                    Menu { TargetItems(targets: targets, current: tuning.target, action: aim) } label: {
-                        HStack(spacing: 5) {
-                            key(tuning.target ?? "", .white, Self.dotted)
-                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(quiet)
-                        }
-                        .contentShape(Rectangle())
+            HStack(spacing: 13) {
+                key("You", StrokeStyle(lineWidth: 3, lineCap: .round), Self.colors)
+                if stock != nil {
+                    key("Stock", StrokeStyle(lineWidth: 2, lineCap: .round), AnyShapeStyle(Color(white: 0.5)))
+                    key(name, Self.dotted, AnyShapeStyle(.white))
+                }
+                if profile.onTarget { key("My picks", StrokeStyle(lineWidth: 2, lineCap: .round), Self.colors).opacity(0.6).transition(.opacity) }
+            }
+            ZStack {
+                Canvas { ctx, size in
+                    let y = size.height / 2
+                    ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(Color(white: 0.18)), lineWidth: 1)
+                }
+                if let stock { Line(stock).stroke(Color(white: 0.5), style: StrokeStyle(lineWidth: 2, lineJoin: .round)) }
+                if profile.onTarget { Line(profile.mine.tuning.heard(profile.mine.filters)).stroke(Self.colors, style: StrokeStyle(lineWidth: 2, lineJoin: .round)).opacity(0.4).transition(.opacity) }
+                Line(s.tuning.heard(original ? [] : s.filters)).stroke(Self.colors, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                if let r = profile.target.reference { Line(r).stroke(.white, style: Self.dotted) }
+            }
+            .padding(.bottom, Self.labels)
+            .overlay {
+                Canvas { ctx, size in
+                    for (f, t, anchor) in [(20.0, "20 Hz", UnitPoint.bottomLeading), (200, "200", .bottom), (2000, "2k", .bottom), (20000, "20k", .bottomTrailing)] {
+                        ctx.draw(Text(t).font(.system(size: 11)).foregroundStyle(quiet), at: CGPoint(x: Self.x(f) * size.width, y: size.height), anchor: anchor)
                     }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Change the target").accessibilityLabel("Target: \(tuning.target ?? "")")
                 }
             }
-            Canvas { ctx, size in
-                let plot = size.height - labels, yours = tuning.heard(filters), last = CGFloat(yours.count - 1)
-                func y(_ db: Double) -> CGFloat { CGFloat((limit - db) / (2 * limit)) * plot }
-                func path(_ v: [Double]) -> Path {
-                    var p = Path(), pen = false
-                    for (i, db) in v.enumerated() {
-                        guard abs(db) < limit else { pen = false; continue }
-                        let q = CGPoint(x: CGFloat(i) / last * size.width, y: y(db))
-                        if pen { p.addLine(to: q) } else { p.move(to: q); pen = true }
-                    }
-                    return p
-                }
-                var zero = Path(); zero.move(to: CGPoint(x: 0, y: y(0))); zero.addLine(to: CGPoint(x: size.width, y: y(0)))
-                ctx.stroke(zero, with: .color(Color(white: 0.18)), lineWidth: 1)
-                if let stock = tuning.stock { ctx.stroke(path(stock), with: .color(Color(white: 0.5)), style: StrokeStyle(lineWidth: 2, lineJoin: .round)) }
-                ctx.stroke(path(yours), with: .linearGradient(Self.gradient, startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                if let r = tuning.reference { ctx.stroke(path(r), with: .color(.white), style: Self.dotted) }
-                for (f, t, anchor) in [(20.0, "20 Hz", UnitPoint.bottomLeading), (200, "200", .bottom), (2000, "2k", .bottom), (20000, "20k", .bottomTrailing)] {
-                    ctx.draw(Text(t).font(.system(size: 11)).foregroundStyle(quiet), at: CGPoint(x: Self.x(f) * size.width, y: size.height), anchor: anchor)
-                }
-            }
-            .accessibilityElement().accessibilityLabel("Your response compared with stock and the target")
+            .accessibilityElement().accessibilityLabel("The sound you hear, compared with stock and the target")
         }
+        .animation(still ? nil : .smooth(duration: 0.5), value: "\(profile.onTarget) \(name) \(profile.edited)")     // glides between sounds, follows sliders directly
     }
     private static let dotted = StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0.5, 4.5])
-    private static let gradient = Gradient(stops: Axis.all.enumerated().map { .init(color: accents[$0], location: x($1.freq)) })
-    private func key(_ name: String, _ color: Color, _ style: StrokeStyle, shade: Bool = false) -> some View {
+    private static let colors = AnyShapeStyle(LinearGradient(stops: Axis.all.enumerated().map { .init(color: accents[$0], location: x($1.freq)) }, startPoint: .leading, endPoint: .trailing))
+    private func key(_ name: String, _ style: StrokeStyle, _ color: AnyShapeStyle) -> some View {
         HStack(spacing: 6) {
-            Path { $0.move(to: CGPoint(x: 1, y: 5)); $0.addLine(to: CGPoint(x: 19, y: 5)) }
-                .stroke(shade ? AnyShapeStyle(LinearGradient(gradient: Gradient(colors: accents), startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(color), style: style)
-                .frame(width: 20, height: 10)
-            Text(name).font(.system(size: 12, weight: .medium)).foregroundStyle(quiet)
+            Path { $0.move(to: CGPoint(x: 1, y: 5)); $0.addLine(to: CGPoint(x: 19, y: 5)) }.stroke(color, style: style).frame(width: 20, height: 10)
+            Text(name).font(.system(size: 12, weight: .medium)).foregroundStyle(quiet).lineLimit(1).fixedSize()
         }
     }
 }
 
-/// Jump between what you picked and the target. Neither is lit once you drag a slider.
+/// A response that can glide into another one.
+struct Line: SwiftUI.Shape {
+    struct Values: VectorArithmetic {
+        var v: [Double]
+        static let zero = Values(v: [])
+        private static func each(_ a: Values, _ b: Values, _ f: (Double, Double) -> Double) -> Values {
+            Values(v: (0..<max(a.v.count, b.v.count)).map { f($0 < a.v.count ? a.v[$0] : 0, $0 < b.v.count ? b.v[$0] : 0) })
+        }
+        static func + (a: Values, b: Values) -> Values { each(a, b, +) }
+        static func - (a: Values, b: Values) -> Values { each(a, b, -) }
+        mutating func scale(by k: Double) { v = v.map { $0 * k } }
+        var magnitudeSquared: Double { v.reduce(0) { $0 + $1 * $1 } }
+    }
+    var animatableData: Values
+    private let limit = 15.0
+    init(_ v: [Double]) { animatableData = Values(v: v) }
+    func path(in r: CGRect) -> Path {
+        var p = Path(), pen = false
+        let v = animatableData.v
+        for (i, db) in v.enumerated() {
+            guard abs(db) < limit else { pen = false; continue }
+            let q = CGPoint(x: r.minX + CGFloat(i) / CGFloat(v.count - 1) * r.width, y: r.minY + CGFloat((limit - db) / (2 * limit)) * r.height)
+            if pen { p.addLine(to: q) } else { p.move(to: q); pen = true }
+        }
+        return p
+    }
+}
+
+/// The one control for what you hear. Moving bars mean "playing", exactly as they do while picking.
 struct SourceSwitch: View {
     @ObservedObject var tuner: Tuner
     let profile: Profile
     private static let gap: CGFloat = 3
+    private var targets: [Target] { tuner.library.targets(profile.target.rig) }
+
     var body: some View {
         HStack(spacing: Self.gap) {
-            segment("My picks", profile.picks)
-            segment(profile.tuning.target ?? "No change", profile.tuning.centers)
+            segment(profile.edited ? "My picks, edited" : "My picks", on: !profile.onTarget) { tuner.hearMine() }
+                .help(profile.edited && !profile.onTarget ? "Press to drop your slider changes" : "Hear your own sound")
+            segment(profile.target.target ?? "No EQ", on: profile.onTarget) { tuner.hearTarget() }
+                .help("Hear the target")
+                .overlay(alignment: .trailing) {
+                    if targets.count > 1 {
+                        Menu { TargetItems(targets: targets, current: profile.target.target) { tuner.hearTarget($0) } } label: {
+                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(profile.onTarget ? .black : quiet).frame(width: 34, height: 28).contentShape(Rectangle())
+                        }
+                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Hear another target").accessibilityLabel("Other targets")
+                    }
+                }
         }
         .padding(Self.gap).background(Color(white: 0.11), in: Shape.rect(Shape.box))
+        .animation(.easeOut(duration: 0.18), value: profile.onTarget)
     }
-    private func segment(_ title: String, _ gains: [Double]) -> some View {
-        let on = tuner.isUsing(gains)
-        return Button { tuner.use(gains) } label: {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(on ? .black : .white)
-                .frame(maxWidth: .infinity).frame(height: 28).background(on ? .white : .clear, in: Shape.rect(Shape.inside(Shape.box, Self.gap))).contentShape(Rectangle())
+    private func segment(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                if on { PlayingBars(meter: tuner.meter).transition(.opacity) }
+                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            }
+            .foregroundStyle(on ? .black : .white)
+            .frame(maxWidth: .infinity).frame(height: 28).background(on ? .white : .clear, in: Shape.rect(Shape.inside(Shape.box, Self.gap))).contentShape(Rectangle())
         }
-        .buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : []).accessibilityValue(on ? "Playing" : "")
+    }
+}
+
+/// Four small bars that move with the music.
+struct PlayingBars: View {
+    @ObservedObject var meter: Meter
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach([1, 5, 9, 12], id: \.self) { i in Capsule().frame(width: 2.5, height: 3 + 10 * meter.levels[i]) }
+        }
+        .frame(height: 13).accessibilityHidden(true)
     }
 }
 
 /// The exact numbers, the same ones the export writes.
 struct Settings: View {
     let filters: [Filter], preamp: Double
+    /// Room for the longer of the two lists, so nothing jumps when switching between them.
+    static func rows(_ p: Profile) -> Int { max(p.mine.filters.count, p.aimed.filters.count) + 1 }
 
     var body: some View {
         Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 6) {
@@ -444,8 +495,8 @@ struct TickSlider: View {
     @State private var dragging = false
     private let ticks = 11
     private var axis: Axis { Axis.all[index] }
-    private var range: ClosedRange<Double> { tuner.profile?.tuning.range(index) ?? 0...1 }
-    private var value: Double { tuner.profile?.gains[index] ?? 0 }
+    private var range: ClosedRange<Double> { tuner.profile?.playing.tuning.range(index) ?? 0...1 }
+    private var value: Double { tuner.profile?.playing.gains[index] ?? 0 }
     private var fraction: Double { (value - range.lowerBound) / (range.upperBound - range.lowerBound) }
 
     var body: some View {

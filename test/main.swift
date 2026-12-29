@@ -82,7 +82,10 @@ let old = Data(#"{"gains":[7,-1.5,-2.5,1.75],"deviceUID":"X","deviceName":"Scarl
 let before = [Filter(kind: .lowShelf, freq: 95, gain: 7, q: 0.7), Filter(kind: .peak, freq: 200, gain: -1.5, q: 0.7), Filter(kind: .peak, freq: 3000, gain: -2.5, q: 1.2),
               Filter(kind: .peak, freq: 8500, gain: 1.75, q: 1.1), Filter(kind: .peak, freq: 1216, gain: -1.5, q: 2.1), Filter(kind: .peak, freq: 2160, gain: 1.6, q: 2.5)]
 let moved = Shelf.migrate(old, library)!, kept = try! JSONDecoder().decode(Shelf.self, from: JSONEncoder().encode(moved))
-check(kept == moved && kept.profile(on: "X").map { $0.tuning.filters($0.gains) } == before && kept.profile(on: "X")!.picks[0] == 6.5, "old profile migrates and survives saving")
+check(kept == moved && kept.profile(on: "X")!.mine.filters == before && kept.profile(on: "X")!.picked.gains[0] == 6.5, "old profile migrates and survives saving")
+struct V2: Encodable { let id: UUID, name: String, gains: [Double], picks: [Double], tuning: Tuning }
+let v2 = try! JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(V2(id: UUID(), name: "Old", gains: [1, 2, 3, 4], picks: [4, 3, 2, 1], tuning: hd)))
+check(v2.picked.gains == [4, 3, 2, 1] && v2.mine.gains == [1, 2, 3, 4] && v2.target == hd && !v2.onTarget && v2.edited, "version 2.0 profile still opens")
 check(kept.profile(on: "Y") == nil && kept.profile(on: nil) == nil, "other outputs stay untouched")
 
 // 7. search
