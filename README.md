@@ -100,7 +100,7 @@ There is deliberately no equal-loudness (Fletcher-Munson) compensation. It needs
 | `Earshot/App` | Launch, the menu bar icon and app state |
 | `Earshot/Audio` | Captures system audio and plays it back, resumes your music, and measures the level for the moving bars |
 | `Earshot/Interface` | The SwiftUI views |
-| `EarshotCore/DSP` | The C code: the live filter, and the fit from a measurement to a target |
+| `EarshotCore/DSP` | The C code: the live filter, the fit from a measurement to a target, and the headphone search |
 | `EarshotCore/EQ` | Filters, tunings, loudness matching and the eight picks |
 | `EarshotCore/Headphones` | The headphone library, its data, and the targets that suit each measuring rig |
 | `EarshotCore/Sounds` | Saved sounds and which output uses each one |

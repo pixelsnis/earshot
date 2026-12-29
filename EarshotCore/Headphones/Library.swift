@@ -4,22 +4,23 @@ struct Target: Codable, Equatable { let name: String, note: String, curve: [Doub
 
 struct Headphone: Identifiable, Equatable {
     let id: Int, name: String, source: String, rig: String
-    fileprivate let key: String
 }
 
 /// Thousands of measured headphones and the targets that suit each measuring rig. Built from AutoEq by tools/make_data.py; works offline.
 final class Library {
     let headphones: [Headphone]
-    private let curves: Data, rigs: [String: [Target]]
+    private let curves: Data, rigs: [String: [Target]], names: OpaquePointer
     private struct Index: Decodable { let models: [[String]] }
 
     init(_ folder: URL) throws {
         let index = try JSONDecoder().decode(Index.self, from: Data(contentsOf: folder.appendingPathComponent("headphones.json")))
-        headphones = index.models.enumerated().map { Headphone(id: $0, name: $1[0], source: $1[1], rig: $1[2], key: Self.squash($1[0])) }
+        headphones = index.models.enumerated().map { Headphone(id: $0, name: $1[0], source: $1[1], rig: $1[2]) }
         curves = try Data(contentsOf: folder.appendingPathComponent("curves.bin"))
         rigs = try JSONDecoder().decode([String: [Target]].self, from: Data(contentsOf: folder.appendingPathComponent("targets.json")))
         guard curves.count == headphones.count * Tuning.freqs.count * 2 else { throw CocoaError(.fileReadCorruptFile) }
+        names = names_new(headphones.map { Self.plain($0.name) + "\n" }.joined(), Int32(headphones.count))
     }
+    deinit { names_free(names) }
 
     func stock(_ h: Headphone) -> [Double] {
         let n = Tuning.freqs.count, at = h.id * n * 2
@@ -38,23 +39,21 @@ final class Library {
     }
 
     // MARK: Search
-    private static func squash(_ s: String) -> String {
-        String(s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "+" })
+    private static func fold(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased() }
+    private static func keeps(_ c: Unicode.Scalar) -> Bool { CharacterSet.alphanumerics.contains(c) || c == "+" }
+    private static func squash(_ s: String) -> String { String(fold(s).unicodeScalars.filter(keeps)) }
+    /// A name as names_new wants it. Nearly all are plain ASCII, which it reads as they are.
+    private static func plain(_ name: String) -> String {
+        if name.utf8.allSatisfy({ $0 < 0x80 }) { return name }
+        return String(String.UnicodeScalarView(fold(name).unicodeScalars.map { keeps($0) ? $0 : " " }))
     }
     /// "6xx", "hd6xx" and "Sennheiser HD 6XX" all find the same headphone.
     func search(_ text: String, limit: Int = 6) -> [Headphone] {
-        let whole = Self.squash(text), words = text.split(whereSeparator: \.isWhitespace).map { Self.squash(String($0)) }.filter { !$0.isEmpty }
-        guard !whole.isEmpty else { return [] }
-        let hits = headphones.compactMap { h -> (Int, Headphone)? in
-            if h.key == whole { return (0, h) }
-            if h.key.contains(whole) {      // "hd 600" is the HD 600 before it is the AH-D600
-                let parts = h.name.split { !$0.isLetter && !$0.isNumber }.map { Self.squash(String($0)) }
-                let tails = parts.indices.map { parts[$0...].joined() }
-                return (tails.contains(whole) ? 1 : tails.contains { $0.hasPrefix(whole) } ? 2 : 3, h)
-            }
-            return words.allSatisfy(h.key.contains) ? (4, h) : nil
-        }
-        return hits.sorted { ($0.0, $0.1.name.count, $0.1.id) < ($1.0, $1.1.name.count, $1.1.id) }.prefix(limit).map(\.1)
+        let words = text.split(whereSeparator: \.isWhitespace).map { Self.squash(String($0)) }.filter { !$0.isEmpty }
+        guard !words.isEmpty, limit > 0 else { return [] }
+        var best = [Int32](repeating: 0, count: limit)
+        let found = names_find(names, words.joined(), words.joined(separator: " "), &best, Int32(limit))
+        return best.prefix(Int(found)).map { headphones[Int($0)] }
     }
     /// Bluetooth headphones usually carry their model in the device name: "Sam's AirPods Max".
     func guess(device: String) -> [Headphone] {

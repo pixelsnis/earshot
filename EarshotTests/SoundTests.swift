@@ -106,6 +106,22 @@ final class SoundTests: XCTestCase {
         for (q, want) in [("6xx", "Sennheiser HD 6XX"), ("hd6xx", "Sennheiser HD 6XX"), ("HD 6XX", "Sennheiser HD 6XX"), ("xm5 wh", "Sony WH-1000XM5"), ("airpods max", "Apple AirPods Max"), ("hd 600", "Sennheiser HD 600")] {
             check(library.search(q).first?.name == want, "search \(q): \(library.search(q).first?.name ?? "nothing")") }
         check(library.search("").isEmpty && library.search("zzzz").isEmpty && library.search("---").isEmpty, "no nonsense results")
+        // the C search against the rules written out plainly, over real names cut and joined in many ways
+        func squash(_ s: String) -> String { String(s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "+" }) }
+        let plainly = library.headphones.map { h in (h, squash(h.name), h.name.split { !$0.isLetter && !$0.isNumber }.map { squash(String($0)) }) }
+        func slowSearch(_ text: String) -> [Int] {
+            let whole = squash(text), words = text.split(whereSeparator: \.isWhitespace).map { squash(String($0)) }.filter { !$0.isEmpty }
+            return plainly.compactMap { h, key, parts -> (Int, Headphone)? in
+                if key == whole { return (0, h) }
+                if key.contains(whole) { let tails = parts.indices.map { parts[$0...].joined() }; return (tails.contains(whole) ? 1 : tails.contains { $0.hasPrefix(whole) } ? 2 : 3, h) }
+                return words.allSatisfy(key.contains) ? (4, h) : nil
+            }.sorted { ($0.0, $0.1.name.count, $0.1.id) < ($1.0, $1.1.name.count, $1.1.id) }.prefix(6).map(\.1.id)
+        }
+        var asked = ["s", "a", "+", "e5+", "+ s", "hd 600", "600", "pro x", "anc off", "RØDE", "ecoute", "Tödi", "ø", "böhm b66", "(ANC Off)", "x-", "  hd   6 ", "日本"]
+        for h in library.headphones where h.id % 97 == 0 || !h.name.utf8.allSatisfy({ $0 < 0x80 }) || (h.name.contains("+") && h.id % 5 == 0) {
+            let w = h.name.split(separator: " ").map(String.init); asked += [h.name, String(h.name.suffix(6)), String(h.name.prefix(4)), w.last! + " " + w[0]] }
+        let differ = asked.filter { library.search($0).map(\.id) != slowSearch($0) }
+        check(differ.isEmpty, "\(asked.count) searches match the rules written plainly \(differ.prefix(5))")
         check(library.guess(device: "Sam’s AirPods Max").first?.name == "Apple AirPods Max" && library.guess(device: "Scarlett Solo USB").isEmpty, "guesses from the device name")
     }
 
