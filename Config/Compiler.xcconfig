@@ -9,3 +9,4 @@ SWIFT_OPTIMIZATION_LEVEL = -Onone
 GCC_OPTIMIZATION_LEVEL = 2
 
 WARNING_CFLAGS = -Wall -Wno-nullability-completeness
+OTHER_SWIFT_FLAGS = $(inherited) -Xcc -Wno-nullability-completeness
