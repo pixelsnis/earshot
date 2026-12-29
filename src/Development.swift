@@ -111,6 +111,20 @@ extension App {
         at(0.2) { NSApp.terminate(nil) }
     }
 
+    /// "--e2e DIR --play": press Play on real audio, with a paused player waiting, and follow the button from Play to Start and back.
+    func playTest() {
+        let t = tuner!, begun = Date()
+        var last = ""
+        after(1) { t.find(); t.query = "hd6xx"; self.key(36) }
+        after(2.5) { print("pressing Play, hearing", self.engine.hearing); self.key(36) }
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [self] _ in
+            let s = "hearing \(engine.hearing) phase \(engine.phase) blocked \(engine.hearsNothing) \(t.screen)"
+            if s != last { last = s; print(String(format: "%.1f", Date().timeIntervalSince(begun)), s) }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        after(16) { NSApp.terminate(nil) }
+    }
+
     /// Tune on one output, switch to a second one, tune there, and check the right sound follows each output.
     func e2e(_ dir: String) {
         let t = tuner!, second = value("--second"), home = value("--device")

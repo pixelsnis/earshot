@@ -62,7 +62,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let atLogin = e?.eventID == kAEOpenApplication && e?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         engine.begin()
         if !atLogin { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.show() } }   // the icon needs a moment to find its place
-        if let dir = value("--e2e") { e2e(dir) }
+        if args.contains("--play") { playTest() } else if let dir = value("--e2e") { e2e(dir) }
     }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { show(); return false }
     func applicationWillTerminate(_ n: Notification) { engine?.shutdown() }
