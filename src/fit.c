@@ -1,4 +1,5 @@
 #include "fit.h"
+#include <Accelerate/Accelerate.h>
 #include <math.h>
 #include <stdbool.h>
 #include <string.h>
@@ -19,19 +20,33 @@ static void coefficients(const FitFilter *f, double fs, double k[5]) {
     k[0] = b[0] / a[0]; k[1] = b[1] / a[0]; k[2] = b[2] / a[0]; k[3] = a[1] / a[0]; k[4] = a[2] / a[0];
 }
 
-static double power(double x, double y, double z, double w) {
-    double re = x + y * cos(w) + z * cos(2 * w), im = y * sin(w) + z * sin(2 * w);
-    return re * re + im * im;
+/// What a response needs to know about each frequency: sin(w / 2) squared. Working it out once is most of the speed.
+static void warp(const double *freqs, int n, double fs, double *phi) {
+    for (int i = 0; i < n; i++) { double s = sin(M_PI * freqs[i] / fs); phi[i] = s * s; }
 }
 
-void fit_response(const FitFilter *f, int count, const double *freqs, int n, double fs, double *out) {
+/// Adds the filters' response in dB at n <= MAXN warped frequencies. |x + y/z + v/z^2|^2 written in phi needs no more
+/// trigonometry, and stays exact in the deep bass.
+static void respond(const FitFilter *f, int count, const double *restrict phi, int n, double fs, double *restrict out) {
     for (int j = 0; j < count; j++) {
-        double k[5]; coefficients(&f[j], fs, k);
-        for (int i = 0; i < n; i++) { double w = 2 * M_PI * freqs[i] / fs; out[i] += 10 * log10(power(k[0], k[1], k[2], w) / power(1, k[3], k[4], w)); }
+        double k[5], ratio[MAXN]; coefficients(&f[j], fs, k);
+        double b0 = k[0] + k[1] + k[2], b1 = -4 * (k[0] * k[1] + 4 * k[0] * k[2] + k[1] * k[2]), b2 = 16 * k[0] * k[2];
+        double a0 = 1 + k[3] + k[4], a1 = -4 * (k[3] + 4 * k[4] + k[3] * k[4]), a2 = 16 * k[4];
+        b0 *= b0; a0 *= a0;
+        for (int i = 0; i < n; i++) ratio[i] = (b0 + phi[i] * (b1 + phi[i] * b2)) / (a0 + phi[i] * (a1 + phi[i] * a2));
+        vvlog10(ratio, ratio, &n);
+        for (int i = 0; i < n; i++) out[i] += 10 * ratio[i];
     }
 }
 
-typedef struct { const double *x; int n; double want[MAXN], w[MAXN], lo[4], hi[4]; } Job;
+void fit_response(const FitFilter *f, int count, const double *freqs, int n, double fs, double *out) {
+    for (int at = 0; at < n; at += MAXN) {
+        double phi[MAXN]; int m = n - at < MAXN ? n - at : MAXN;
+        warp(freqs + at, m, fs, phi); respond(f, count, phi, m, fs, out + at);
+    }
+}
+
+typedef struct { int n; double phi[MAXN], want[MAXN], w[MAXN], lo[4], hi[4]; } Job;
 
 /// Best gains for fixed frequencies and widths, with a free overall level. Returns the weighted RMS error; r = what is left.
 static double gains(const Job *t, FitFilter *f, int count, int rounds, double *r) {
@@ -40,7 +55,7 @@ static double gains(const Job *t, FitFilter *f, int count, int rounds, double *r
     double err = 0;
     for (int round = 0; round <= rounds; round++) {
         double have[MAXN] = { 0 }, level = 0, sw = 0;
-        fit_response(f, count, t->x, t->n, FS, have);
+        respond(f, count, t->phi, t->n, FS, have);
         for (int i = 0; i < t->n; i++) { r[i] = t->want[i] - have[i]; level += t->w[i] * r[i]; sw += t->w[i]; }
         level /= sw; err = 0;
         for (int i = 0; i < t->n; i++) { r[i] -= level; err += t->w[i] * r[i] * r[i]; }
@@ -50,7 +65,7 @@ static double gains(const Job *t, FitFilter *f, int count, int rounds, double *r
         for (int j = 0; j < count; j++) {
             FitFilter up = f[j], dn = f[j]; up.gain += 0.5; dn.gain -= 0.5;
             double a[MAXN] = { 0 }, b[MAXN] = { 0 };
-            fit_response(&up, 1, t->x, t->n, FS, a); fit_response(&dn, 1, t->x, t->n, FS, b);
+            respond(&up, 1, t->phi, t->n, FS, a); respond(&dn, 1, t->phi, t->n, FS, b);
             for (int i = 0; i < t->n; i++) J[j][i] = a[i] - b[i];
         }
         for (int i = 0; i < t->n; i++) J[count][i] = 1;
@@ -71,7 +86,7 @@ static double gains(const Job *t, FitFilter *f, int count, int rounds, double *r
 int fit_tuning(const double *x, const double *diff, int n, FitFilter *f, const double lo[4], const double hi[4], int maxPeaks, double *error) {
     if (n > MAXN) n = MAXN;
     if (maxPeaks > MAXF - 4) maxPeaks = MAXF - 4;
-    Job t = { .x = x, .n = n };
+    Job t = { .n = n }; warp(x, n, FS, t.phi);
     memcpy(t.lo, lo, sizeof t.lo); memcpy(t.hi, hi, sizeof t.hi);
     for (int i = 0; i < n; i++) {
         // Treble detail differs from ear to ear, so it is smoothed and counts less. Open headphones cannot make deep bass, so chasing it only costs headroom.
@@ -88,7 +103,7 @@ int fit_tuning(const double *x, const double *diff, int n, FitFilter *f, const d
         FitFilter best = { 0, 1000, 0, 1 }; double score = 0;
         for (double c = 140; c < 9000; c *= 1.1225) for (int k = 0; k < 4; k++) {
             FitFilter u = { 0, c, 1, (double[]){ 0.8, 1.4, 2.2, 3.2 }[k] };
-            double b[MAXN] = { 0 }, rb = 0, bb = 0; fit_response(&u, 1, x, n, FS, b);
+            double b[MAXN] = { 0 }, rb = 0, bb = 0; respond(&u, 1, t.phi, n, FS, b);
             for (int i = 0; i < n; i++) { rb += t.w[i] * r[i] * b[i]; bb += t.w[i] * b[i] * b[i]; }
             if (rb * rb / bb > score) { score = rb * rb / bb; best = u; best.gain = rb / bb; }
         }

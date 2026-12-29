@@ -7,8 +7,8 @@ APP=Earshot.app
 # No Swift optimiser: Swift 6.4 miscompiled struct copies here and crashed. The audio path is C at -O2, so nothing slows down.
 compile() { # architecture, output, Swift files...
   local arch=$1 out=$2; shift 2
-  for c in dsp fit; do clang -O2 -Wall -Wno-nullability-completeness -target $arch-apple-macos15.0 -c src/$c.c -o build/$c-$arch.o; done
-  swiftc -Onone -swift-version 5 -target $arch-apple-macos15.0 -import-objc-header src/dsp.h $@ build/{dsp,fit}-$arch.o -o $out
+  for c in dsp fit find; do clang -O2 -Wall -Wno-nullability-completeness -target $arch-apple-macos15.0 -c src/$c.c -o build/$c-$arch.o; done
+  swiftc -Onone -swift-version 5 -target $arch-apple-macos15.0 -import-objc-header src/dsp.h $@ build/{dsp,fit,find}-$arch.o -framework Accelerate -o $out
 }
 if [[ $1 == test ]]; then compile $(uname -m) build/test src/EQ.swift src/Library.swift src/Profiles.swift test/main.swift && build/test; fi
 rm -rf $APP && mkdir -p $APP/Contents/MacOS $APP/Contents/Resources
