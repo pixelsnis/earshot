@@ -40,6 +40,7 @@ final class AudioEngine: ObservableObject {
     /// Set by the app: should the EQ be active on this output right now?
     var wanted: (OutputDevice) -> Bool = { _ in false }
     var onSampleRate: () -> Void = {}
+    var onDevice: () -> Void = {}       // called before anything starts on the new output, so its own EQ is ready
     let dsp = eng_new()!
     private(set) var sampleRate = 48000.0
 
@@ -69,6 +70,7 @@ final class AudioEngine: ObservableObject {
     }
 
     func select(_ d: OutputDevice) {
+        if testDevice != nil { testDevice = d.name; tick(); return }
         var a = address(kAudioHardwarePropertyDefaultOutputDevice), id = d.id
         AudioObjectSetPropertyData(system, &a, 0, nil, 4, &id)
         tick()
@@ -90,8 +92,8 @@ final class AudioEngine: ObservableObject {
         }
         if list != devices { devices = list }
         let current = read(system, kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0))
-        let d = list.first { $0.id == current }
-        if d != device { device = d }
+        let d = list.first { testDevice == nil ? $0.id == current : $0.name == testDevice }
+        if d != device { let moved = d?.uid != device?.uid; device = d; if moved { onDevice() } }
         let eqm = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.bitgapp.eqmac").isEmpty
         if eqm != eqMacRunning { eqMacRunning = eqm }
     }
@@ -113,7 +115,6 @@ final class AudioEngine: ObservableObject {
         refreshDevices()
         var target: OutputDevice?
         if let d = device, !eqMacRunning, wanted(d) { target = d }
-        if let name = testDevice { target = devices.first { $0.name == name } }
         if let r = running {
             guard let target, target.uid == r.uid, read(target.id, kAudioDevicePropertyNominalSampleRate, r.rate) == r.rate else { stop(); return }
             let peak = eng_take_peak(dsp), now = Date()
