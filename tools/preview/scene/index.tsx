@@ -7,9 +7,9 @@ import './earshot.css'
 
 // Earshot, hanging from the menu bar over a music app. The loop opens on a
 // finished sound, starts a new one from the title's own menu, finds the
-// headphones, answers six picks by ear, and lands back on the finished sound.
+// headphones, answers ten picks by ear, and lands back on the finished sound.
 // Sizes, colors, words and curves are the app's own (Interface/*.swift, and
-// data.json from data.swift, which makes the same picks as PICKS and MORE below).
+// data.json from data.swift, which makes the same picks as PICKS below).
 
 type View = 'home' | 'search' | 'ready' | 'pick'
 type S = { view: View; menu: boolean; query: string; pick: number; side: number; track: boolean }
@@ -19,17 +19,25 @@ const ACCENTS = ['rgb(255,122,51)', 'rgb(245,102,184)', 'rgb(107,230,245)', 'rgb
 const NAMES = ['Bass', 'Warmth', 'Vocals', 'Treble']
 const HEIGHT: Record<View, number> = { home: 616, search: 380, ready: 194, pick: 194 }
 
-// "Same" drops the finer question about that part, so eight picks become six
+// One part at a time: the sound so far on one side, a bit more or less on the other. Leaving the target takes two wins,
+// with the sides swapped in between. change: the side with the change, by: 1 more, -1 less, fill: how far the part's bar is.
 const PICKS = [
-  { axis: 0, of: 8, choose: 'right' },
-  { axis: 1, of: 8, choose: 'same' },
-  { axis: 2, of: 7, choose: 'same' },
-  { axis: 3, of: 6, choose: 'left' },
-  { axis: 0, of: 6, choose: 'right' },
-  { axis: 3, of: 6, choose: 'left' },
+  { axis: 0, change: 1, by: 1, choose: 'right', fill: 0 },
+  { axis: 0, change: 0, by: 1, choose: 'left', fill: 1 / 3 },
+  { axis: 0, change: 1, by: 1, choose: 'either', fill: 2 / 3 },
+  { axis: 1, change: 0, by: 1, choose: 'either', fill: 0 },
+  { axis: 1, change: 1, by: -1, choose: 'either', fill: 1 / 2 },
+  { axis: 2, change: 1, by: -1, choose: 'either', fill: 0 },
+  { axis: 2, change: 0, by: 1, choose: 'either', fill: 1 / 2 },
+  { axis: 3, change: 0, by: -1, choose: 'left', fill: 0 },
+  { axis: 3, change: 1, by: -1, choose: 'right', fill: 1 / 3 },
+  { axis: 3, change: 0, by: -1, choose: 'either', fill: 2 / 3 },
 ] as const
-// Which side has more of the thing being picked: 1 right, -1 left
-const MORE = [1, 1, -1, 1, -1, -1]
+/** How much of slider tick k lies between the target, in the middle, and the value. As in TickSlider.swift. */
+const lit = (fraction: number, k: number) => {
+  const at = fraction * 10 - 5, tick = k - 5
+  return at * tick > 0 ? Math.min(1, Math.max(0, Math.abs(at) - Math.abs(tick) + 1)) : 0
+}
 
 const SPEED = 1.25
 async function script(a: Act<S>) {
@@ -72,12 +80,12 @@ async function script(a: Act<S>) {
     const c = PICKS[i].choose
     if (i > 0) {
       const side = c === 'right' ? 1 : 0
-      const go = a.move({ at: c, x: c === 'same' ? 0.86 : 0.7, y: c === 'same' ? 0.72 : 0.86 })
+      const go = a.move({ at: c, x: c === 'either' ? 0.86 : 0.7, y: c === 'either' ? 0.72 : 0.86 })
       if (side) { await a.wait(260); await a.set({ side }) }
       await go
-      await a.wait(c === 'same' ? 220 : 320)
+      await a.wait(c === 'either' ? 220 : 320)
     }
-    await a.click({ at: c, x: c === 'same' ? 0.86 : 0.7, y: c === 'same' ? 0.72 : 0.86 })
+    await a.click({ at: c, x: c === 'either' ? 0.86 : 0.7, y: c === 'either' ? 0.72 : 0.86 })
     if (i === PICKS.length - 1) break
     await a.set({ pick: i + 1, side: 0 })
     a.mark(`pick${i + 1}`)
@@ -164,16 +172,17 @@ function Home() {
       <div className="es-out"><span>On</span> Scarlett Solo USB<Sym name="out" /></div>
       <div className="es-graph">
         <div className="es-keys">
-          <span><svg width="20" height="10"><defs><linearGradient id="es-k" gradientUnits="userSpaceOnUse" x1="0" x2="20">{[95, 200, 3000, 8500].map((f, i) => <stop key={f} offset={`${X(f)}%`} stopColor={ACCENTS[i]} />)}</linearGradient></defs><path d="M1.5 5H18.5" stroke="url(#es-k)" strokeWidth="3" strokeLinecap="round" /></svg>You</span>
+          <span><svg width="20" height="10"><defs><linearGradient id="es-k" gradientUnits="userSpaceOnUse" x1="0" x2="20">{[95, 200, 3000, 7000].map((f, i) => <stop key={f} offset={`${X(f)}%`} stopColor={ACCENTS[i]} />)}</linearGradient></defs><path d="M1.5 5H18.5" stroke="url(#es-k)" strokeWidth="3" strokeLinecap="round" /></svg>You</span>
           <span><svg width="20" height="10"><path d="M1 5H19" stroke="#808080" strokeWidth="2" strokeLinecap="round" /></svg>Stock</span>
           <span><svg width="20" height="10"><path d="M1 5H19" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="0.5 4.5" /></svg>Harman</span>
         </div>
         <svg className="es-curve" width={W} height={H} viewBox={`0 0 ${W} ${H}`} fill="none" strokeLinejoin="round">
-          <defs><linearGradient id="es-g" gradientUnits="userSpaceOnUse" x1="0" x2={W}>{[95, 200, 3000, 8500].map((f, i) => <stop key={f} offset={`${X(f)}%`} stopColor={ACCENTS[i]} />)}</linearGradient></defs>
+          <defs><linearGradient id="es-g" gradientUnits="userSpaceOnUse" x1="0" x2={W}>{[95, 200, 3000, 7000].map((f, i) => <stop key={f} offset={`${X(f)}%`} stopColor={ACCENTS[i]} />)}</linearGradient>
+            <linearGradient id="es-f" gradientUnits="userSpaceOnUse" x1="0" x2={W}><stop offset={`${X(5000)}%`} stopColor="#fff" /><stop offset={`${X(14000)}%`} stopColor="#fff" stopOpacity="0" /></linearGradient></defs>
           <path d={`M0 ${H / 2}H${W}`} stroke="#2e2e2e" />
           <path d={path(data.stock)} stroke="#808080" strokeWidth="2" />
           <path d={path(data.heard)} stroke="url(#es-g)" strokeWidth="3" strokeLinecap="round" />
-          <path d={path(data.reference)} stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="0.5 4.5" />
+          <path d={path(data.reference)} stroke="url(#es-f)" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="0.5 4.5" />
         </svg>
         <div className="es-hz"><span>20 Hz</span><span style={{ left: `${X(200)}%` }}>200</span><span style={{ left: `${X(2000)}%` }}>2k</span><span>20k</span></div>
       </div>
@@ -181,7 +190,7 @@ function Home() {
       <div className="es-sliders">
         {NAMES.map((n, i) => (
           <div key={n} style={{ color: ACCENTS[i] }}>
-            <div className="es-ticks">{Array.from({ length: 11 }, (_, k) => <i key={k} data-on={k <= data.fractions[i] * 10 + 0.01 || undefined} />)}</div>
+            <div className="es-ticks">{Array.from({ length: 11 }, (_, k) => <i key={k} data-target-tick={k === 5 || undefined} style={{ opacity: k === 5 ? 1 : 0.24 + 0.76 * lit(data.fractions[i], k) }} />)}</div>
             {n}
           </div>
         ))}
@@ -229,7 +238,7 @@ function Pick({ i, side, live }: { i: number; side: number; live: boolean }) {
   const at = live ? side : held.current
   const option = (s: number) => (
     <div className="es-option" data-target={live ? (s ? 'right' : 'left') : undefined}>
-      <div className="es-inset"><Bars h={62} color={color} active={at === s} axis={p.axis} more={(s ? 1 : -1) * MORE[i]} /></div>
+      <div className="es-inset"><Bars h={62} color={color} active={at === s} axis={p.axis} more={s === p.change ? p.by : 0} /></div>
       <Box color={color} filled={at === s}>{s ? '→' : '←'}</Box>
     </div>
   )
@@ -237,10 +246,10 @@ function Pick({ i, side, live }: { i: number; side: number; live: boolean }) {
     <>
       <div className="es-head">
         <span className="es-title" style={{ color }}>{NAMES[p.axis]}</span>
-        <span className="es-pips">{Array.from({ length: p.of }, (_, k) => <i key={k} style={{ background: k < i ? color : k === i ? '#fff' : '#404040' }} />)}</span>
+        <span className="es-parts">{ACCENTS.map((c, k) => <i key={c} style={{ color: c }} data-on={k === p.axis || undefined}><b style={{ width: `${(k < p.axis ? 1 : k === p.axis ? p.fill : 0) * 100}%` }} /></i>)}</span>
         <Sym name="undo" className="es-end" />
       </div>
-      <div className="es-foot es-options">{option(0)}<Box target={live ? 'same' : undefined} style={{ flex: '0 0 76px' }}>Same</Box>{option(1)}</div>
+      <div className="es-foot es-options">{option(0)}<Box target={live ? 'either' : undefined} style={{ flex: '0 0 76px' }}>Either</Box>{option(1)}</div>
     </>
   )
 }

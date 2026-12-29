@@ -20,7 +20,7 @@ Most headphone EQ apps hand you a graph and a dozen sliders. Earshot skips that:
 
 1. Pick your headphones (4,851 built in, or start from scratch).
 2. Play a song you know well.
-3. Choose the side you prefer across bass, warmth, vocals, and treble (up to 8 loudness-matched picks).
+3. Choose the side you prefer across bass, warmth, vocals, and treble (loudness-matched, usually 12 to 14 picks).
 4. Click **Done**. The EQ stays on for everything your Mac plays.
 
 <div align="center">
@@ -63,14 +63,18 @@ open /Applications/Earshot.app
 
 Click the menu bar icon to tune or edit your sound. Right-click it to switch between saved profiles.
 
-If nothing is playing when you start, **Play** resumes your last player or opens Spotify or Music. If two sides sound the same, pick **Same**. You can also hover over a side to listen to it.
+If nothing is playing when you start, **Play** resumes your last player or opens Spotify or Music. If you like both sides, or can't tell them apart, pick **Either**. When you prefer a change, Earshot asks once more with the sides swapped, so a lucky guess doesn't change your sound. You can also hover over a side to listen to it.
+
+On a finished EQ, the white mark on each slider is the target. Colour to its right means more than the target, to its left less.
+
+Headphones marked **By ear** in the search, such as bone conduction sets, can't be matched to a target, so they start from flat.
 
 ### Keyboard shortcuts
 
 | While comparing | |
 |---|---|
 | <kbd>←</kbd> <kbd>→</kbd> | Keep left or right |
-| <kbd>↓</kbd> | Same (no difference) |
+| <kbd>↓</kbd> | Either is fine |
 | <kbd>Space</kbd> | Switch sides |
 | <kbd>Delete</kbd> | Go back |
 
@@ -83,7 +87,9 @@ If nothing is playing when you start, **Play** resumes your last player or opens
 ## How it works
 
 - **System-wide audio**: captures system audio with a Core Audio process tap, applies the filters, and plays it back to the same output.
-- **Filter setup**: uses 4 adjustable filters (bass, warmth, vocals, treble) plus up to 3 fixed filters to smooth out the rest of your headphones' response.
+- **Filter setup**: uses 4 adjustable filters (bass, warmth, vocals, treble) plus up to 5 fixed ones: a gentle treble correction, up to 3 that smooth out the rest of your headphones' response, and one that removes rumble too low to hear.
+- **Careful treble**: measurements of the same headphones often disagree in the high treble, so boosts there are kept small and the target line fades out on the graph.
+- **Loudness matching**: compares both sides using the song you're playing and your headphones' response.
 - **Rig-matched targets**: pairs measurements only with targets from the same kind of measuring rig. B&K 5128 measurements say "Harman style" since there's no official Harman target for that rig.
 - **No equal-loudness compensation**: skipped because macOS can't see an external amp's volume knob.
 
@@ -98,7 +104,7 @@ If nothing is playing when you start, **Play** resumes your last player or opens
 | `Earshot/Audio` | Audio capture/playback, player controls, level metering |
 | `Earshot/Interface` | SwiftUI views |
 | `EarshotCore/DSP` | C code for live filtering, target fitting, headphone search |
-| `EarshotCore/EQ` | Filters, tunings, loudness matching, 8-step comparison |
+| `EarshotCore/EQ` | Filters, tunings, loudness matching, the picks |
 | `EarshotCore/Headphones` | Headphone library, data, rig-matched targets |
 | `EarshotCore/Sounds` | Saved profiles and output assignments |
 | `EarshotTests` | Audio and EQ tests |

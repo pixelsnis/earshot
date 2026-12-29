@@ -19,13 +19,13 @@ struct SearchView: View {
                         HStack(spacing: 12) {
                             Text(h.name).font(.system(size: 14, weight: .medium)).foregroundStyle(.white).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 0)
-                            Text(h.source).font(.system(size: 12)).foregroundStyle(quiet).lineLimit(1).fixedSize()
+                            Text(h.byEar ? "By ear" : h.source).font(.system(size: 12)).foregroundStyle(quiet).lineLimit(1).fixedSize()
                         }
                         .inset().frame(height: 38)
                         .background(Color(white: i == tuner.choice ? 0.17 : 0), in: Shape.rect(Shape.box)).contentShape(Rectangle())
                     }
                     .buttonStyle(Press()).onHover { if $0 { tuner.choice = i } }
-                    .accessibilityLabel("\(h.name), measured by \(h.source)")
+                    .accessibilityLabel(h.byEar ? "\(h.name), by ear" : "\(h.name), measured by \(h.source)")
                 }
             }
             .padding(.top, 10)

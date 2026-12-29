@@ -8,9 +8,8 @@ for n in 1...query.count { let typed = String(query.prefix(n)); searches[typed] 
 
 let headphone = library.search(query, limit: 1)[0], tuning = library.tuning(headphone)
 var gains = tuning.centers
-// The picks in scene/index.tsx: more bass, less treble, then a little less bass and a little more treble.
-// Warmth and vocals are "Same", so they stay on the target.
-for (axis, step) in [(0, Axis.all[0].coarse), (3, -Axis.all[3].coarse), (0, -Axis.all[0].fine), (3, Axis.all[3].fine)] { gains[axis] += step }
+// The picks in scene/index.tsx: a step more bass and a step less treble. Warmth and vocals stay on the target.
+gains[0] += Axis.all[0].step; gains[3] -= Axis.all[3].step
 
 func rounded(_ v: [Double]) -> [Double] { v.map { ($0 * 100).rounded() / 100 } }
 let out: [String: Any] = [

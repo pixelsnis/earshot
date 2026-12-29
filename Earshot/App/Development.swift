@@ -25,10 +25,17 @@ extension AppDelegate {
         let t = tuner!
         func type(_ s: String) { for c in s { key(0, .keyDown, String(c)) } }
         func finish(_ s: Int) { while t.screen == .pick { t.pick(s) } }
+        /// Picks like someone who wants a step more bass and a step less treble.
+        func answer() {
+            while t.screen == .pick, let s = t.session {
+                let part = s.axis, want = s.tuning.centers[part] + [2, 0, 0, -1.5][part]
+                t.pick(abs(s.option(0)[part] - want) < abs(s.option(1)[part] - want) ? 0 : 1)
+            }
+        }
         let steps: [(String, () -> Void)] = [
             ("first", {}), ("search", { t.find() }), ("typed", { type("hd 6xx") }), ("arrow", { t.query = "airpods"; self.key(125) }), ("nothing", { t.query = "zzzz" }),
-            ("silent", { self.engine.demoPlaying = false; t.query = "hd6xx"; self.key(36) }), ("ready", { self.key(36) }), ("bass", { self.key(36) }), ("bass-right", { self.key(49) }), ("warmth", { self.key(124) }), ("vocals", { self.key(123) }),
-            ("treble", { self.key(125) }), ("undo", { self.key(51) }), ("done", { finish(1) }), ("adjusted", { t.beginEdit(); t.adjust(0, to: 3) }), ("undone", { self.key(51) }),
+            ("silent", { self.engine.demoPlaying = false; t.query = "hd6xx"; self.key(36) }), ("ready", { self.key(36) }), ("bass", { self.key(36) }), ("bass-right", { self.key(49) }), ("second-pick", { self.key(124) }), ("third-pick", { self.key(123) }),
+            ("either", { self.key(125) }), ("undo", { self.key(51) }), ("done", { while t.session?.canUndo == true { t.undo() }; answer() }), ("adjusted", { t.beginEdit(); t.adjust(0, to: 3) }), ("undone", { self.key(51) }),
             ("target", { t.hearTarget() }), ("retarget", { t.hearTarget("Diffuse field") }), ("mine", { t.hearMine() }), ("target-drag", { t.hearTarget("Harman"); t.beginEdit(); t.adjust(1, to: 0) }), ("target-undrag", { self.key(51) }),
             ("mine-edited", { t.hearMine(); t.beginEdit(); t.adjust(0, to: 3) }), ("mine-reset", { t.hearMine() }), ("original", { self.key(49) }), ("released", { self.key(49, .keyUp) }),
             ("rename", { t.renaming = true }), ("renamed", { t.rename("Late night") }), ("second", { t.find(); t.query = "airpods max"; self.key(36); t.start(); finish(0) }),
@@ -133,7 +140,7 @@ extension AppDelegate {
         func tune(_ q: String, _ keys: [UInt16], _ f: @escaping () -> Void) {
             t.find(); t.query = q; key(36)
             live { say("ready"); self.key(36)
-                func next(_ n: Int) { if t.screen == .pick, n < 20 { self.key(keys[n % keys.count]); self.after(0.5) { next(n + 1) } } else { say("tuned \(q)"); f() } }
+                func next(_ n: Int) { if t.screen == .pick, n < 60 { self.key(keys[n % keys.count]); self.after(0.5) { next(n + 1) } } else { say("tuned \(q)"); f() } }
                 self.after(0.5) { next(0) } }
         }
         func move(_ name: String?, _ f: @escaping () -> Void) {

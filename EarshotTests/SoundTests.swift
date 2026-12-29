@@ -32,7 +32,7 @@ final class SoundTests: XCTestCase {
         for fs in [44100.0, 48000, 96000] {
             var worst = 0.0
             for g in [hd.centers, corner(hd, true), corner(hd, false)] {
-                for f in [30.0, 60, 95, 200, 500, 1216, 2160, 3000, 8500, 12000] {
+                for f in [20.0, 30, 60, 95, 200, 500, 1216, 2160, 3000, 8500, 12000] {
                     let e = eng_new()!; eng_reset(e, fs, false); var p = Tuning.params(hd.filters(g), trim: -10, fs: fs); eng_set(e, &p)
                     let y = render(e, sine(f, 0.1, N * 2, fs))
                     let got = 20 * log10(rms(y[N...]) / rms(sine(f, 0.1, N * 2, fs)[N...]))
@@ -54,32 +54,97 @@ final class SoundTests: XCTestCase {
         check(Double(jump) < allowed, "no click on switching (largest step \(jump))")
     }
 
-    /// Every pick path: valid result, loudness matched, headroom respected.
+    /// Every pick path through each part: in range, equally loud sides, no clipping, and progress that always moves and ends full.
     func testEveryPickPath() {
-        var paths = 0, bad = 0, worstMatch = 0.0, worstPeak = -99.0
-        func walk(_ s: Session) {
-            if s.finished { paths += 1; for i in 0..<4 where !(s.tuning.range(i).lowerBound - 1e-9...s.tuning.range(i).upperBound + 1e-9).contains(s.values[i]) { bad += 1 }; return }
-            if paths % 97 == 0 { for o in [s.option(0), s.option(1)] {
-                worstMatch = max(worstMatch, abs(hd.loudness(o) + s.trim(o) - s.level)); worstPeak = max(worstPeak, hd.peak(o) + s.trim(o)) } }
-            for c in [0, 1, nil] as [Int?] { var n = s; n.pick(c); walk(n) }
+        var paths = 0, bad = 0, stuck = 0, longest = 0, worstMatch = 0.0, worstPeak = -99.0
+        for part in 0..<4 {
+            var start = Session(hd); while start.axis < part { start.pick(nil) }
+            func walk(_ s: Session) {
+                if s.finished || s.axis != part { paths += 1; longest = max(longest, s.index - start.index); if abs(s.fill[part] - 1) > 1e-9 { stuck += 1 }; return }
+                for side in 0...1 { let o = s.option(side)
+                    if !hd.range(part).contains(o[part]) && abs(o[part] - hd.centers[part]) > Axis.all[part].reach + 1e-9 { bad += 1 }
+                    worstPeak = max(worstPeak, hd.peak(o) + s.trim(side)) }
+                worstMatch = max(worstMatch, abs(hd.loudness(s.option(0)) + s.trim(0) - hd.loudness(s.option(1)) - s.trim(1)))
+                for c in [0, 1, nil] as [Int?] { var n = s; n.pick(c); if n.fill[part] <= s.fill[part] { stuck += 1 }; walk(n) }
+            }
+            walk(start)
         }
-        walk(Session(hd))
-        check(bad == 0, "\(paths) pick paths all end in range")
+        check(bad == 0, "\(paths) pick paths stay in range"); check(stuck == 0, "progress always moves, and ends full"); check(longest <= 8, "no part takes more than 8 picks (\(longest))")
         check(worstMatch < 0.01, "options loudness matched (model)"); check(worstPeak <= 0.05, "headroom: peak gain \(String(format: "%.2f", worstPeak)) dB")
     }
 
-    /// Loudness match holds on real noise with a music-like spectrum, measured independently through the DSP.
-    func testOptionsAreEquallyLoudOnPinkNoise() {
+    /// Staying on the target is easy, and leaving it takes more than one lucky guess.
+    func testLeavingTheTargetTakesTwoWins() {
+        func change(_ s: Session) -> Int { s.option(0) == s.values ? 1 : 0 }        // the side with the change
+        for _ in 0..<20 {
+            var stay = Session(hd); while !stay.finished { stay.pick(1 - change(stay)) }
+            check(stay.values == hd.centers && stay.index == 8, "keeping the sound so far ends on the target after 8 picks")
+            var either = Session(hd); while !either.finished { either.pick(nil) }
+            check(either.values == hd.centers && either.index == 8, "so does Either")
+
+            var s = Session(hd); let first = change(s), tried = s.option(first)
+            s.pick(first)
+            check(s.values == hd.centers && change(s) == 1 - first && s.option(1 - first) == tried, "one win asks again with the sides swapped")
+            var lucky = s; lucky.pick(1 - change(lucky)); check(lucky.axis == 0 && lucky.option(change(lucky)) == tried, "a split asks a third time")
+            var won = lucky; won.pick(change(won)); check(won.values == tried, "two of three moves")
+            lucky.pick(1 - change(lucky)); check(lucky.values == hd.centers && lucky.option(change(lucky)) != tried, "one of three does not, and the other direction is next")
+            s.pick(change(s)); check(s.values == tried, "two wins move")
+            s.undo(); check(s.values == hd.centers && s.index == 1, "undo"); s.undo(); check(s.index == 0 && !s.canUndo, "undo to the start")
+
+            var bass = Session(hd); while bass.axis == 0 { let c = change(bass); bass.pick(bass.option(c)[0] > bass.values[0] ? c : 1 - c) }
+            check(abs(bass.values[0] - hd.centers[0] - 6) < 1e-9, "always wanting more bass reaches 6 dB")
+        }
+    }
+
+    /// Finishing doesn't change the volume, and the target and the original play as loud as your own sound.
+    func testComparisonsAreEquallyLoud() {
+        for h in library.headphones where h.id % 200 == 0 && !h.byEar {
+            let t = library.tuning(h), song = Tuning.grid.map { 1 / (1 + pow($0 / 150, 2)) }
+            var s = Session(t, song: song), last = 0.0
+            while !s.finished { let c = s.option(0) == s.values ? 1 : 0, side = s.index % 5 < 3 ? c : 1 - c, kept = [s.option(0), s.option(1)], trims = [s.trim(0), s.trim(1)]
+                s.pick(side, song: song); if let i = kept.firstIndex(of: s.values) { last = trims[i] } }
+            var p = Profile(name: "", picked: Sound(tuning: t, gains: s.values), level: s.finalLevel)
+            check(abs(p.trim() - last) < 1e-6, "\(h.name): no jump after the last pick (\(p.trim() - last) dB)")
+            p.aim(at: t); p.onTarget = false; let own = p.trim()
+            defer { p.aim(at: t); p.onTarget = false; check(p.trim() == own, "\(h.name): trying other targets leaves your own volume alone") }
+            for target in library.targets(h.rig) {
+                p.aim(at: library.retarget(t, to: target.name)!)
+                let aimed = p.trim() + t.loudness(of: p.aimed.filters); p.onTarget = false
+                let mine = p.trim() + t.loudness(of: p.mine.filters), original = p.trim(original: true)
+                check(abs(aimed - mine) < 0.01 && abs(original - mine) < 0.01, "\(h.name), \(target.name): equally loud (\(aimed), \(mine), \(original))")
+                check(p.trim() + p.mine.peak < 0.01 && original < 0.01, "and without clipping")
+            }
+        }
+    }
+
+    /// Loudness match holds on real noise, measured independently through the DSP: music-like, and with heavy bass that only the live match knows about.
+    func testOptionsAreEquallyLoudOnRealSignals() {
         var pink = [Float](), bq = [Double](repeating: 0, count: 7), srand = SystemRandomNumberGenerator()
         for _ in 0..<(N * 8) { let w = Double.random(in: -1...1, using: &srand)
             bq[0] = 0.99886 * bq[0] + w * 0.0555179; bq[1] = 0.99332 * bq[1] + w * 0.0750759; bq[2] = 0.969 * bq[2] + w * 0.153852
             bq[3] = 0.8665 * bq[3] + w * 0.3104856; bq[4] = 0.55 * bq[4] + w * 0.5329522; bq[5] = -0.7616 * bq[5] - w * 0.016898
             pink.append(Float((bq[0...5].reduce(0, +) + bq[6] + w * 0.5362) * 0.03)); bq[6] = w * 0.115926 }
-        var spread = 0.0
-        for i in 0..<4 { var lo = hd.centers, hi = lo; lo[i] -= Axis.all[i].coarse; hi[i] += Axis.all[i].coarse
-            let l = [lo, hi].map { g -> Double in let e = eng_new()!; var p = Tuning.params(hd.filters(g), trim: -10 - hd.loudness(g), fs: 48000); eng_set(e, &p); return kpower(Array(render(e, pink)[4800...])) }
-            print("     \(Axis.all[i].name): \(String(format: "%+.2f", l[1] - l[0])) dB"); spread = max(spread, abs(l[1] - l[0])) }
-        check(spread < 1, "widest A/B pairs within 1 dB on pink noise")
+        var plain = hd; plain.stock = nil                   // the meter below hears the EQ, not the headphone
+        let boost = [Filter(kind: .lowShelf, freq: 100, gain: 10, q: 0.7)], heavy = Filter.response(boost, at: Tuning.grid).map { pow(10, $0 / 10) }
+        let e = eng_new()!; var b = Tuning.params(boost, trim: -10, fs: 48000); eng_set(e, &b); let bassy = render(e, pink)
+        func widest(_ x: [Float], _ song: [Double]?) -> Double {
+            (0..<4).map { i in var lo = hd.centers, hi = lo; lo[i] -= Axis.all[i].step; hi[i] += Axis.all[i].step
+                let l = [lo, hi].map { g -> Double in let e = eng_new()!; var p = Tuning.params(hd.filters(g), trim: -10 - plain.loudness(g, song: song), fs: 48000); eng_set(e, &p); return kpower(Array(render(e, x)[4800...])) }
+                return abs(l[1] - l[0]) }.max()!
+        }
+        let usual = widest(pink, nil), blind = widest(bassy, nil), live = widest(bassy, heavy)
+        print(String(format: "     widest pair: pink %.2f dB, heavy bass %.2f dB, heavy bass with the live match %.2f dB", usual, blind, live))
+        check(usual < 1, "pairs match on pink noise"); check(live < 0.4 && live < blind, "the live match is closer on heavy bass")
+        let flat = Tuning.song((0..<2048).map { $0 == 0 ? 0 : 1 / Double($0) }, hz: 48000 / 4096), mid = flat[60]
+        check(zip(Tuning.grid, flat).allSatisfy { $0 < 40 || abs(10 * log10($1 / mid)) < 0.7 }, "pink noise comes out even in the song spectrum")
+    }
+
+    /// What other apps get: filters they can read, and the same sound.
+    func testExport() {
+        let g = [hd.centers[0] + 2, hd.centers[1], hd.centers[2], 1.5], text = hd.parametricText(g)
+        check(text.contains("ON HSC Fc 7000 Hz Gain 1.5 dB") && text.contains("ON LSC Fc 95 Hz") && !text.contains("Fc 12 Hz"), "parametric EQ text\n\(text)")
+        let bands = (try! JSONSerialization.jsonObject(with: hd.eqMacPreset(g, name: "")) as! [[String: Any]])[0]["bands"] as! [[String: Any]]
+        check(bands.count == hd.filters(g).count - 1 && bands.allSatisfy { $0["frequency"] as! Double >= 20 } && bands[3]["type"] as! Int == 10, "eqMac preset")
     }
 
     /// Limiter: full scale in, never above full scale out.
@@ -98,6 +163,14 @@ final class SoundTests: XCTestCase {
         struct V2: Encodable { let id: UUID, name: String, gains: [Double], picks: [Double], tuning: Tuning }
         let v2 = try! JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(V2(id: UUID(), name: "Old", gains: [1, 2, 3, 4], picks: [4, 3, 2, 1], tuning: hd)))
         check(v2.picked.gains == [4, 3, 2, 1] && v2.mine.gains == [1, 2, 3, 4] && v2.target == hd && !v2.onTarget && v2.edited, "version 2.0 profile still opens")
+        // Earshot 1.0 saved neither a version nor a level
+        var json = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(Profile(name: "1.0", picked: Sound(tuning: hd, gains: [5, -2, 0, 4]), level: -9))) as! [String: Any]
+        json["level"] = nil
+        for k in ["picked", "mine"] { var s = json[k] as! [String: Any], t = s["tuning"] as! [String: Any]; t["version"] = nil; s["tuning"] = t; json[k] = s }
+        var target = json["target"] as! [String: Any]; target["version"] = nil; json["target"] = target
+        let v1 = try! JSONDecoder().decode(Profile.self, from: JSONSerialization.data(withJSONObject: json))
+        check(v1.mine.filters[3] == Filter(kind: .peak, freq: 8500, gain: 4, q: 1.1) && v1.trim() == -v1.mine.peak && v1.mine.tuning.range(0) == (hd.centers[0] - 3.5)...(hd.centers[0] + 3.5), "a 1.0 profile keeps its filters, volume and sliders")
+        check(library.renewed(v1.target) == hd, "tuning it again uses today's filters")
         check(kept.profile(on: "Y") == nil && kept.profile(on: nil) == nil, "other outputs stay untouched")
     }
 
@@ -143,20 +216,22 @@ final class SoundTests: XCTestCase {
 
     /// Every headphone with every target: finite, close to the target, within safe limits.
     func testEveryHeadphoneFits() {
-        var count = 0, broken = 0, errors: [Double] = [], boosts: [Double] = [], quietest = 0.0, slowest = 0.0, rough: [(Double, String)] = []
+        var count = 0, broken = 0, errors: [Double] = [], boosts: [Double] = [], quietest = 0.0, slowest = 0.0, rough: [(Double, String)] = [], byEar: [String] = []
         for h in library.headphones { let targets = library.targets(h.rig); if targets.isEmpty { broken += 1 }
             let stock = library.stock(h)
             for (k, target) in targets.enumerated() { if k > 0 && h.id % 5 != 0 { continue }
                 let t0 = Date(), t = Tuning(headphone: h.name, source: h.source, rig: h.rig, stock: stock, target: target); slowest = max(slowest, Date().timeIntervalSince(t0)); count += 1
                 let y = t.heard(t.filters(t.centers)), d = zip(zip(Tuning.freqs, y), target.curve).filter { (50...6500).contains($0.0.0) }.map { $0.0.1 - $0.1 }
                 let mean = d.reduce(0, +) / Double(d.count), e = sqrt(d.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(d.count)), b = t.peak(t.centers)
-                if !e.isFinite || !b.isFinite || t.fixed.count > 3 || b > 18 { broken += 1; print("     broken:", h.name, target.name, e, b) }
-                if k == 0 { errors.append(e); boosts.append(b); rough.append((e, h.name)); if h.id % 10 == 0 { quietest = min(quietest, t.sessionLevel()) } } } }
+                if !e.isFinite || !b.isFinite || t.fixed.count > 5 || b > 18 { broken += 1; print("     broken:", h.name, target.name, e, b) }
+                if k == 0 { errors.append(e); boosts.append(b); rough.append((e, h.name)); if e > 5 { byEar.append(h.name + h.source) }; if h.id % 10 == 0 { quietest = min(quietest, t.sessionLevel()) } } } }
         errors.sort(); boosts.sort(); rough.sort { $0.0 > $1.0 }
         func q(_ v: [Double], _ p: Double) -> String { String(format: "%.1f", v[Int(Double(v.count - 1) * p)]) }
         print("     error median \(q(errors, 0.5)) p90 \(q(errors, 0.9)) max \(q(errors, 1)) dB | boost median \(q(boosts, 0.5)) p99 \(q(boosts, 0.99)) max \(q(boosts, 1)) dB | quietest session \(quietest) dB | slowest fit \(Int(slowest * 1000)) ms")
         print("     hardest:", rough.prefix(5).map { "\($0.1) \(String(format: "%.1f", $0.0))" })
         check(broken == 0, "\(count) fits are sane"); check(errors[errors.count / 2] < 1, "typical headphone lands within 1 dB of its target")
-        let plain = Tuning(headphone: "Unknown"); check(Session(plain).level.isFinite && plain.filters(plain.centers).allSatisfy { $0.gain == 0 }, "unlisted headphones start flat")
+        check(byEar == library.headphones.filter(\.byEar).map { $0.name + $0.source }, "by-ear.json lists the \(byEar.count) headphones that end up more than 5 dB off: \(byEar)")
+        check(library.tuning(find("Shokz OpenRun")).target == nil && hd.target == "Harman", "those start from flat")
+        let plain = Tuning(headphone: "Unknown"); check(plain.sessionLevel().isFinite && plain.filters(plain.centers).allSatisfy { $0.gain == 0 }, "unlisted headphones start flat")
     }
 }
