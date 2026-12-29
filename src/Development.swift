@@ -7,6 +7,12 @@ extension App {
         let v = view, r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
         v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
+    /// With "--screen": the window as it really looks, popover frame included.
+    private func screen(_ path: String) {
+        guard args.contains("--screen"), popover.isShown, let w = view.window else { return }
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-o", "-l\(w.windowNumber)", path]; try? p.run()
+        if path.hasSuffix("-screen.png") { p.waitUntilExit() }
+    }
     private func key(_ code: UInt16, _ type: NSEvent.EventType = .keyDown, _ text: String = " ") {
         guard let w = view.window else { return }
         NSApp.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
@@ -30,9 +36,14 @@ extension App {
         func go(_ i: Int) {
             guard i < steps.count else { NSApp.terminate(nil); return }
             steps[i].1()
+            for ms in [60, 120, 180] { after(Double(ms) / 1000) { self.screen("\(dir)/\(String(format: "%02d", i))-\(steps[i].0)-mid\(ms).png") } }
             after(0.9) { [self] in
                 print(steps[i].0, t.screen, "round", t.session?.index ?? -1, "side", t.side, "query", t.query, "hits", t.results.count, "profile", t.profile?.name ?? "-", t.profile?.tuning.target ?? "-", rounded(t.profile?.gains), "original", t.original, "edits", t.edits.count, "shown", popover.isShown, popover.contentSize)
-                if popover.isShown { snap("\(dir)/\(String(format: "%02d", i))-\(steps[i].0).png") }
+                if popover.isShown {
+                    let path = "\(dir)/\(String(format: "%02d", i))-\(steps[i].0)"
+                    snap(path + ".png")
+                    screen(path + "-screen.png")
+                }
                 go(i + 1)
             }
         }

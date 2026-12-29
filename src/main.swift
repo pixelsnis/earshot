@@ -8,7 +8,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let args = CommandLine.arguments
     private var demo: Bool { args.contains("--demo") || args.contains("--shots") }
     var engine: AudioEngine!, tuner: Tuner!
-    let popover = NSPopover()
+    let popover = NSPopover(), backing = NSView()
     private var item: NSStatusItem!, changes: AnyCancellable?, keys: Any?
     private var signalSources: [DispatchSourceSignal] = []
 
@@ -67,6 +67,12 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         NSApp.activate()
         popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
+        // The popover's own grey material shows while it resizes, so put black behind everything, arrow included.
+        if backing.superview == nil, let frame = popover.contentViewController?.view.window?.contentView?.superview {
+            backing.wantsLayer = true; backing.layer?.backgroundColor = .black
+            backing.frame = frame.bounds; backing.autoresizingMask = [.width, .height]
+            frame.addSubview(backing, positioned: .below, relativeTo: popover.contentViewController?.view.window?.contentView)
+        }
     }
     func popoverDidClose(_ n: Notification) { tuner.visible = false }
 
