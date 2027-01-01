@@ -23,7 +23,7 @@ PRs that cross these lines will be closed:
 
 - **Mac only**: no ports to other platforms.
 - **No external dependencies**: the app stays self-contained.
-- **No network access**: Earshot stays completely offline.
+- **No new network access**: the update check against GitHub Releases is the only thing Earshot sends.
 
 ## Making a change
 

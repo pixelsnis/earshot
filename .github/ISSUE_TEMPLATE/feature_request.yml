@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Earshot stays a Mac-only app with no external dependencies and no network access. Larger changes are built by vetted contributors only — see [CONTRIBUTING.md](https://github.com/pixelsnis/earshot/blob/main/CONTRIBUTING.md#larger-changes).
+        Earshot stays a Mac-only app with no external dependencies, and no network access beyond checking for updates. Larger changes are built by vetted contributors only — see [CONTRIBUTING.md](https://github.com/pixelsnis/earshot/blob/main/CONTRIBUTING.md#larger-changes).
   - type: textarea
     attributes:
       label: The problem

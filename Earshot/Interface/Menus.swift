@@ -5,8 +5,13 @@ import SwiftUI
 /// Everything that is not about sound, kept out of the way.
 struct AppMenu: View {
     var tuner: Tuner?
+    @ObservedObject var updater = Updater.shared
     var body: some View {
         Menu {
+            if let r = updater.available {
+                Button(updater.installing ? "Updating…" : "Update to Earshot \(r.version)") { updater.install() }.disabled(updater.installing)
+                Divider()
+            }
             if let tuner, tuner.profile != nil {
                 Button("Tune again by ear") { tuner.tuneAgain() }
                 Button("Rename") { tuner.renaming = true }
@@ -23,11 +28,15 @@ struct AppMenu: View {
                 do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { NSAlert(error: error).runModal() }
             }))
             Divider()
+            Button("Check for Updates…") { updater.check() }.disabled(updater.checking || updater.installing)
+            Toggle("Check Automatically", isOn: $updater.automatic)
+            Divider()
             Button("Quit Earshot") { NSApp.terminate(nil) }
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundStyle(quiet).frame(width: 28, height: 28).contentShape(Rectangle())
+                .overlay(alignment: .topTrailing) { if updater.available != nil { Circle().fill(accents[0]).frame(width: 6, height: 6).padding(5) } }   // an update is waiting
         }
-        .menuStyle(.button).buttonStyle(Press(glow: .icon)).menuIndicator(.hidden).padding(.trailing, -6).accessibilityLabel("More")
+        .menuStyle(.button).buttonStyle(Press(glow: .icon)).menuIndicator(.hidden).padding(.trailing, -6).accessibilityLabel(updater.available == nil ? "More" : "More, update available")
     }
 }
 
