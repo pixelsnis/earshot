@@ -66,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if args.contains("--clicks") { engine.begin(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.show(); self.clicks() }; return }
         for s in [SIGTERM, SIGINT] { signal(s, SIG_IGN); let src = DispatchSource.makeSignalSource(signal: s, queue: .main); src.setEventHandler { NSApp.terminate(nil) }; src.resume(); signalSources.append(src) }
 
+        if !testing { Updater.shared.start() }
         let e = NSAppleEventManager.shared().currentAppleEvent
         let atLogin = e?.eventID == kAEOpenApplication && e?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         engine.begin()
@@ -102,13 +103,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         add("New headphones…", #selector(newSound), enabled: !speaker)
         m.addItem(.separator())
         if current != nil { add("Pause EQ", #selector(pause), on: tuner.paused) }
-        add("Open Earshot", #selector(open)); add("Quit Earshot", #selector(quit))
+        add("Open Earshot", #selector(open))
+        if let r = Updater.shared.available { add("Update to Earshot \(r.version)", #selector(update), enabled: !Updater.shared.installing) }
+        add("Quit Earshot", #selector(quit))
         return m
     }
     @objc private func useSound(_ i: NSMenuItem) { if tuner.screen != .home { tuner.cancel() }; tuner.assign(i.representedObject as? UUID) }
     @objc private func newSound() { tuner.find(); show() }
     @objc private func pause() { tuner.paused.toggle() }
     @objc private func open() { show() }
+    @objc private func update() { Updater.shared.install() }
     @objc private func quit() { NSApp.terminate(nil) }
     func show() {
         guard !popover.isShown, let b = item.button else { return }

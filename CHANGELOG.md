@@ -12,6 +12,7 @@ Smoother, clearer motion throughout the app. Your saved sounds and how they play
 - **Sliders and graph in step**: they follow your drag instantly and move together when you undo, reset, or switch sounds.
 - **More responsive controls**: buttons and menus react to the pointer, and sliders tick on a Force Touch trackpad when they reach the target.
 - **Reduce Motion**: movement becomes short fades when the setting is on.
+- **Updates**: Earshot checks GitHub for new releases and installs them from the **⋯** menu. You can turn the checks off there.
 
 ## 1.0.0
 

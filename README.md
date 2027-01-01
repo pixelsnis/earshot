@@ -36,7 +36,7 @@ Most headphone EQ apps hand you a graph and a dozen sliders. Earshot skips that:
 - **Per-output profiles**: remembers which EQ goes with each output and switches automatically, leaving Mac speakers alone.
 - **Editable afterwards**: tweak four sliders, hold a button to hear the original, or compare against targets like Harman and Diffuse field without losing your picks.
 - **Exportable**: save your EQ as a parametric EQ text file or an eqMac preset.
-- **Offline**: runs locally on your Mac, with no audio recording and no network requests.
+- **Private**: runs on your Mac and never records audio. Its only network use is [checking for updates](#updates).
 
 ## Install
 
@@ -44,6 +44,10 @@ Download `Earshot.zip` from the [latest release](https://github.com/pixelsnis/ea
 
 - **Audio permission**: macOS asks for audio capture permission the first time you tune.
 - **Using eqMac**: quit it first so two EQs aren't stacked.
+
+### Updates
+
+Earshot asks GitHub for the latest release when it opens and once a day after that. When there's a newer one, a dot appears on the **⋯** button; choose **Update to Earshot** in that menu to download it and relaunch. The download replaces your copy only if it's notarized and signed by the same developer. To stop the checks, turn off **Check Automatically** in the same menu. Copies built from source open the download page instead.
 
 <details>
 <summary><strong>Build from source</strong> (requires Xcode 26+)</summary>
@@ -99,13 +103,14 @@ Headphones marked **By ear** in the search, such as bone conduction sets, can't 
 
 | Folder | Contents |
 |---|---|
-| `Earshot/App` | Launch, menu bar icon, and app state |
+| `Earshot/App` | Launch, menu bar icon, app state, and updates |
 | `Earshot/Audio` | Audio capture/playback, player controls, level metering |
 | `Earshot/Interface` | SwiftUI views |
 | `EarshotCore/DSP` | C code for live filtering, target fitting, headphone search |
 | `EarshotCore/EQ` | Filters, tunings, loudness matching, the picks |
 | `EarshotCore/Headphones` | Headphone library, data, rig-matched targets |
 | `EarshotCore/Sounds` | Saved profiles and output assignments |
+| `EarshotCore/Updates` | Reading GitHub releases and checking signatures |
 | `EarshotTests` | Audio and EQ tests |
 | `Config` | Compiler settings |
 | `tools/make_data.py` | Rebuilds headphone data from AutoEq |
