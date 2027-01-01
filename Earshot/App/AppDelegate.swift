@@ -104,7 +104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         m.addItem(.separator())
         if current != nil { add("Pause EQ", #selector(pause), on: tuner.paused) }
         add("Open Earshot", #selector(open))
-        if let r = Updater.shared.available { add("Update to Earshot \(r.version)", #selector(update), enabled: !Updater.shared.installing) }
+        let (waiting, installing) = MainActor.assumeIsolated { (Updater.shared.available, Updater.shared.installing) }      // menus are only made on the main thread
+        if let r = waiting { add("Update to Earshot \(r.version)", #selector(update), enabled: !installing) }
         add("Quit Earshot", #selector(quit))
         return m
     }
@@ -112,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     @objc private func newSound() { tuner.find(); show() }
     @objc private func pause() { tuner.paused.toggle() }
     @objc private func open() { show() }
-    @objc private func update() { Updater.shared.install() }
+    @MainActor @objc private func update() { Updater.shared.install() }
     @objc private func quit() { NSApp.terminate(nil) }
     func show() {
         guard !popover.isShown, let b = item.button else { return }
