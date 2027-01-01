@@ -19,12 +19,20 @@ struct Bars: View {
         let meter: Meter, color: Color, copies: Int
         var on: CGFloat
         var animatableData: CGFloat { get { on } set { on = newValue } }
+        /// The bar's height from the few measured bands, spread over however many bars there are. Two copies mirror each other around the middle.
+        private func level(_ levels: [CGFloat], _ i: Int, _ n: Int) -> CGFloat {
+            let u = (CGFloat(i) + 0.5) / CGFloat(n), m = copies > 1 ? min(u, 1 - u) * 2 : u
+            let f = min(max(m * CGFloat(levels.count) - 0.5, 0), CGFloat(levels.count - 1)), lo = Int(f), hi = min(lo + 1, levels.count - 1)
+            return levels[lo] + (levels[hi] - levels[lo]) * (f - CGFloat(lo))
+        }
         var body: some View {
             Live(meter: meter) { levels in
                 Canvas { ctx, size in
-                    let n = Meter.bars * copies, w: CGFloat = 5, gap = (size.width - w * CGFloat(n)) / CGFloat(n - 1)
+                    // The same spacing on every screen: how many bars fit follows from the width, then the leftover is shared out.
+                    let w: CGFloat = 5, pitch: CGFloat = 9
+                    let n = max(2, Int(((size.width + pitch - w) / pitch).rounded())), gap = (size.width - w * CGFloat(n)) / CGFloat(n - 1)
                     for i in 0..<n {
-                        let h = max(w, on * levels[i % Meter.bars == i ? i : n - 1 - i] * size.height)
+                        let h = max(w, on * level(levels, i, n) * size.height)
                         ctx.fill(Path(roundedRect: CGRect(x: CGFloat(i) * (w + gap), y: (size.height - h) / 2, width: w, height: h), cornerRadius: w / 2), with: .color(color.opacity(0.35 + 0.65 * on)))
                     }
                 }
