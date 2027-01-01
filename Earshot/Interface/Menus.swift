@@ -28,7 +28,7 @@ struct AppMenu: View {
                 do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { NSAlert(error: error).runModal() }
             }))
             Divider()
-            Button("Check for Updates…") { updater.check() }.disabled(updater.installing)
+            Button("Check for Updates…") { updater.check() }.disabled(updater.checking || updater.installing)
             Toggle("Check Automatically", isOn: $updater.automatic)
             Divider()
             Button("Quit Earshot") { NSApp.terminate(nil) }

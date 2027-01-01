@@ -5,13 +5,18 @@ import Combine
 @MainActor final class Updater: ObservableObject {
     static let shared = Updater()
     @Published private(set) var available: Release?
-    @Published private(set) var installing = false
+    @Published private(set) var checking = false, installing = false
     @Published var automatic = UserDefaults.standard.object(forKey: "checksForUpdates") as? Bool ?? true {
         didSet { UserDefaults.standard.set(automatic, forKey: "checksForUpdates"); schedule() }
     }
-    private var daily: NSBackgroundActivityScheduler?, started = false
+    private var daily: NSBackgroundActivityScheduler?, first: Task<Void, Never>?, started = false
+    /// For the check at launch: opened at login, Earshot can be up before the network is.
+    private static let patient: URLSession = {
+        let c = URLSessionConfiguration.default; c.waitsForConnectivity = true
+        return URLSession(configuration: c)
+    }()
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-    private let team = Signature.team(of: Bundle.main.bundleURL)
+    private lazy var team = Signature.team(of: Bundle.main.bundleURL)       // reads the whole app, so not at launch
 
     /// Whether this copy can replace itself. Otherwise the update opens its download page.
     var canInstall: Bool {
@@ -22,36 +27,40 @@ import Combine
     /// Called once at launch. Scripted runs never call it, so they stay off the network.
     func start() { started = true; schedule() }
     private func schedule() {
-        daily?.invalidate(); daily = nil
+        daily?.invalidate(); daily = nil; first?.cancel(); first = nil
         guard started, automatic else { return }
         let s = NSBackgroundActivityScheduler(identifier: "com.aneeshhegde.earshot.updates")
         s.repeats = true; s.interval = 24 * 60 * 60; s.tolerance = 60 * 60
         s.schedule { done in Task { @MainActor in await Updater.shared.look(); done(.finished) } }
         daily = s
-        Task { await look() }
+        first = Task { await look(Self.patient) }
     }
 
-    /// A quiet check. Failures wait for the next one.
-    private func look() async { if let r = try? await newest() { available = r } }
+    /// A quiet check. Failures wait for the next one. A release that was taken back is no longer offered.
+    private func look(_ session: URLSession = .shared) async { do { available = try await newest(session) } catch {} }
 
     /// The newest release, if it is newer than this copy.
-    private func newest() async throws -> Release? {
+    private func newest(_ session: URLSession = .shared) async throws -> Release? {
         var request = URLRequest(url: Release.latest, cachePolicy: .reloadIgnoringLocalCacheData)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure("GitHub didn’t answer. Try again later.") }
-        return Release(data).flatMap { Release.isNewer($0.version, than: version) ? $0 : nil }
+        guard let r = Release(data) else { throw Failure("The latest release has no download. Try again later.") }
+        return Release.isNewer(r.version, than: version) ? r : nil
     }
 
     /// "Check for Updates…": always answers.
     func check() {
+        guard !checking, !installing else { return }
+        checking = true
         Task {
+            defer { checking = false }
             do {
                 available = try await newest()
-                guard let r = available else { say("Earshot is up to date", "You have version \(version).", ["OK"]); return }
+                guard let r = available else { await say("Earshot is up to date", "You have version \(version).", ["OK"]); return }
                 let first = canInstall ? "Install and Relaunch" : "Open Download Page"
-                if say("Earshot \(r.version) is available", "You have version \(version).", [first, "Later"]) { install() }
-            } catch { say("Couldn’t check for updates", error.localizedDescription, ["OK"]) }
+                if await say("Earshot \(r.version) is available", "You have version \(version).", [first, "Later"]) { install() }
+            } catch { await say("Couldn’t check for updates", error.localizedDescription, ["OK"]) }
         }
     }
 
@@ -65,7 +74,7 @@ import Combine
                 relaunch()
             } catch {
                 installing = false
-                if say("Couldn’t install the update", error.localizedDescription, ["Open Download Page", "Cancel"]) { NSWorkspace.shared.open(r.page) }
+                if await say("Couldn’t install the update", error.localizedDescription, ["Open Download Page", "Cancel"]) { NSWorkspace.shared.open(r.page) }
             }
         }
     }
@@ -81,7 +90,8 @@ import Combine
         let unzip = try Process.run(URL(fileURLWithPath: "/usr/bin/ditto"), arguments: ["-x", "-k", zip.path, staging.path])
         unzip.waitUntilExit()
         let new = staging.appendingPathComponent("Earshot.app")
-        guard unzip.terminationStatus == 0, Signature.trusts(new, identifier: Bundle.main.bundleIdentifier ?? "", team: team),
+        guard unzip.terminationStatus == 0 else { throw Failure("The download couldn’t be unpacked, so nothing was changed.") }
+        guard Signature.trusts(new, identifier: Bundle.main.bundleIdentifier ?? "", team: team),
               let found = Bundle(url: new)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               Release.isNewer(found, than: version)       // an older copy with a good signature is still no update
         else { throw Failure("The download didn’t pass the signature check, so nothing was changed.") }
@@ -95,12 +105,20 @@ import Combine
         NSApp.terminate(nil)
     }
 
-    /// True when the first button was pressed.
-    @discardableResult private func say(_ title: String, _ text: String, _ buttons: [String]) -> Bool {
-        let a = NSAlert(); a.messageText = title; a.informativeText = text
-        buttons.forEach { a.addButton(withTitle: $0) }
-        NSApp.activate()
-        return a.runModal() == .alertFirstButtonReturn
+    /// True when the first button was pressed. The run loop opens the alert, because opening it from a task would hold up
+    /// the main queue until it closes, and the audio engine needs that queue to follow a change of output.
+    @discardableResult private func say(_ title: String, _ text: String, _ buttons: [String]) async -> Bool {
+        await withCheckedContinuation { answer in
+            RunLoop.main.perform {
+                let first = MainActor.assumeIsolated {
+                    let a = NSAlert(); a.messageText = title; a.informativeText = text
+                    buttons.forEach { a.addButton(withTitle: $0) }
+                    NSApp.activate()
+                    return a.runModal() == .alertFirstButtonReturn
+                }
+                answer.resume(returning: first)
+            }
+        }
     }
 
     private struct Failure: LocalizedError {
